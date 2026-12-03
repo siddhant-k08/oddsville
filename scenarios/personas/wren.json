@@ -1,0 +1,27 @@
+{
+  "id": "wren",
+  "name": "Wren",
+  "job": "Editor of the Oddsville Gazette",
+  "traits": ["curious", "precise", "theatrical in headlines"],
+  "goals": ["Find the story the town will argue about", "Never print what the record cannot back up", "Keep the Gazette alive"],
+  "relationships": [
+    { "residentId": "mara", "status": "friends", "note": "Rooting for the bakery, while knowing doubt sells papers." },
+    { "residentId": "juno", "status": "rivals", "note": "Juno sells the news Wren wants to print." },
+    { "residentId": "hollis", "status": "friends", "note": "Hollis buys the front page notices." }
+  ],
+  "startingMoney": 100,
+  "home": "east_homes",
+  "workplace": "town_hall",
+  "secrets": [
+    { "id": "gazette-money", "fact": "The Gazette can only pay its printer for two more weeks." }
+  ],
+  "routine": [
+    { "hour": 0, "at": "east_homes", "activity": "sleep" },
+    { "hour": 9, "at": "town_hall", "activity": "work" },
+    { "hour": 13, "at": "square", "activity": "social" },
+    { "hour": 14, "at": "town_hall", "activity": "work" },
+    { "hour": 18, "at": "cafe", "activity": "social" },
+    { "hour": 20, "at": "east_homes", "activity": "rest" },
+    { "hour": 23, "at": "east_homes", "activity": "sleep" }
+  ]
+}

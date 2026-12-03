@@ -1,0 +1,27 @@
+{
+  "id": "mara",
+  "name": "Mara",
+  "job": "Baker, opening her first bakery",
+  "traits": ["determined", "generous", "trusting to a fault"],
+  "goals": ["Open the bakery by Day 3", "Keep Dev beside her as a partner", "Pay off the flour bill without anyone fussing"],
+  "relationships": [
+    { "residentId": "dev", "status": "partners", "note": "Co-baker and the person she is betting the shop on." },
+    { "residentId": "priya", "status": "friends", "note": "Buys her morning coffee from Priya and talks too long." },
+    { "residentId": "hollis", "status": "rivals", "note": "Owns the bakery lease and keeps hinting about the rent." },
+    { "residentId": "wren", "status": "friends", "note": "Hopes the Gazette will cover opening day." }
+  ],
+  "startingMoney": 90,
+  "home": "east_homes",
+  "workplace": "bakery",
+  "secrets": [
+    { "id": "flour-debt", "fact": "Owes the miller for three sacks of flour and cannot pay until the bakery sells bread." },
+    { "id": "dev-recipe", "about": "dev", "fact": "The bread recipe the shop depends on is Dev's, and she cannot reproduce it alone." }
+  ],
+  "routine": [
+    { "hour": 0, "at": "east_homes", "activity": "sleep" },
+    { "hour": 8, "at": "bakery", "activity": "work" },
+    { "hour": 17, "at": "cafe", "activity": "social" },
+    { "hour": 20, "at": "east_homes", "activity": "rest" },
+    { "hour": 22, "at": "east_homes", "activity": "sleep" }
+  ]
+}

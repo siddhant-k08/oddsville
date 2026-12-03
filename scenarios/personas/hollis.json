@@ -1,0 +1,26 @@
+{
+  "id": "hollis",
+  "name": "Hollis",
+  "job": "Landlord and rent clerk",
+  "traits": ["frugal", "patient", "fond of rules"],
+  "goals": ["Get a reliable tenant for the bakery building", "Hear early if the bakery is in trouble"],
+  "relationships": [
+    { "residentId": "mara", "status": "rivals", "note": "Doubts she can make the rent." },
+    { "residentId": "wren", "status": "friends", "note": "Places notices in the Gazette." },
+    { "residentId": "juno", "status": "friends", "note": "Pays her for early warnings." }
+  ],
+  "startingMoney": 150,
+  "home": "west_homes",
+  "workplace": "town_hall",
+  "secrets": [
+    { "id": "second-tenant", "about": "mara", "fact": "Has quietly offered the bakery building to another tenant if it is not open after Day 3." }
+  ],
+  "routine": [
+    { "hour": 0, "at": "west_homes", "activity": "sleep" },
+    { "hour": 9, "at": "town_hall", "activity": "work" },
+    { "hour": 15, "at": "park", "activity": "rest" },
+    { "hour": 17, "at": "square", "activity": "social" },
+    { "hour": 19, "at": "west_homes", "activity": "rest" },
+    { "hour": 22, "at": "west_homes", "activity": "sleep" }
+  ]
+}

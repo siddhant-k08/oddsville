@@ -4,7 +4,7 @@
 - [x] R1 Scaffold
 - [x] R2 Shared schemas
 - [x] R3 Engine
-- [ ] R4 Personas and seeded scenario
+- [x] R4 Personas and seeded scenario
 - [ ] R5 Agents
 - [ ] R6 Database and HCS
 - [ ] R7 World service

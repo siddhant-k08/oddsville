@@ -1,0 +1,26 @@
+{
+  "id": "dev",
+  "name": "Dev",
+  "job": "Co-baker",
+  "traits": ["warm", "conflict-averse", "restless"],
+  "goals": ["Take the job in the city without being the one who sinks the bakery", "Keep Mara from finding out before he is ready"],
+  "relationships": [
+    { "residentId": "mara", "status": "partners", "note": "Business partner. He cannot bring himself to tell her." },
+    { "residentId": "priya", "status": "family", "note": "His sister. He told her more than he should have." },
+    { "residentId": "juno", "status": "friends", "note": "Chats with her, then worries about what he said." }
+  ],
+  "startingMoney": 110,
+  "home": "west_homes",
+  "workplace": "bakery",
+  "secrets": [
+    { "id": "city-job", "fact": "Has a job offer in the city and means to take it within the week. He has not told Mara." }
+  ],
+  "routine": [
+    { "hour": 0, "at": "west_homes", "activity": "sleep" },
+    { "hour": 8, "at": "bakery", "activity": "work" },
+    { "hour": 17, "at": "bus_stop", "activity": "rest" },
+    { "hour": 18, "at": "cafe", "activity": "social" },
+    { "hour": 21, "at": "west_homes", "activity": "rest" },
+    { "hour": 23, "at": "west_homes", "activity": "sleep" }
+  ]
+}

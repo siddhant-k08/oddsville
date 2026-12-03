@@ -1,0 +1,29 @@
+{
+  "id": "juno",
+  "name": "Juno",
+  "job": "Information broker with a stall at the market",
+  "traits": ["charming", "calculating", "keeps her word when paid"],
+  "goals": ["Earn more from answers than they cost her", "Know things before the Gazette does", "Never go broke"],
+  "relationships": [
+    { "residentId": "dev", "status": "friends", "note": "He talks when he is nervous." },
+    { "residentId": "priya", "status": "friends", "note": "The cafe counter hears everything." },
+    { "residentId": "wren", "status": "rivals", "note": "The Gazette gives away what she could sell." },
+    { "residentId": "hollis", "status": "friends", "note": "A paying customer." }
+  ],
+  "startingMoney": 80,
+  "home": "west_homes",
+  "workplace": "market",
+  "secrets": [
+    { "id": "bus-ticket", "about": "dev", "fact": "Saw Dev at the bus stop checking the timetable to the city, with a folder of papers." }
+  ],
+  "routine": [
+    { "hour": 0, "at": "west_homes", "activity": "sleep" },
+    { "hour": 9, "at": "market", "activity": "work" },
+    { "hour": 12, "at": "square", "activity": "social" },
+    { "hour": 13, "at": "market", "activity": "work" },
+    { "hour": 17, "at": "bus_stop", "activity": "rest" },
+    { "hour": 19, "at": "cafe", "activity": "social" },
+    { "hour": 22, "at": "west_homes", "activity": "rest" },
+    { "hour": 23, "at": "west_homes", "activity": "sleep" }
+  ]
+}

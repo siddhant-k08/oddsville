@@ -1,0 +1,18 @@
+{
+  "id": "hero-bakery",
+  "seed": "hero-bakery",
+  "gazetteId": "wren",
+  "brokerId": "juno",
+  "businesses": [
+    { "location": "bakery", "ownerId": "mara", "staff": ["mara", "dev"], "shiftsNeeded": 45, "open": false }
+  ],
+  "scriptedAnswers": [
+    {
+      "residentId": "dev",
+      "paidQuestion": 1,
+      "mode": "lie",
+      "secretId": "city-job",
+      "brief": "Answer the question warmly while hiding the city job. Claim to be fully committed to the bakery and to Oddsville."
+    }
+  ]
+}
