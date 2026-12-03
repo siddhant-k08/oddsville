@@ -59,7 +59,7 @@ export function createLlm(options: LlmOptions) {
   const { chains, provider, budget } = options;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-  const timeoutMs = options.timeoutMs ?? 30_000;
+  const timeoutMs = options.timeoutMs ?? 20_000;
   const temperature = options.temperature ?? 0.3;
   const log = options.log ?? (() => {});
   const hasDailyRoom = (tier: Tier) => chains[tier].some((m) => budget.hasDailyRoom(m, now()));

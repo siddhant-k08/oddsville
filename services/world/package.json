@@ -7,5 +7,20 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@oddsville/agents": "workspace:*",
+    "@oddsville/db": "workspace:*",
+    "@oddsville/engine": "workspace:*",
+    "@oddsville/hedera": "workspace:*",
+    "@oddsville/shared": "workspace:*",
+    "hono": "4.13.23",
+    "ws": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "8.18.2",
+    "drizzle-orm": "0.45.4"
   }
 }

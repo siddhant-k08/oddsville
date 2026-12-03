@@ -7,7 +7,7 @@
 - [x] R4 Personas and seeded scenario
 - [x] R5 Agents
 - [x] R6 Database and HCS
-- [ ] R7 World service
+- [x] R7 World service
 - [ ] R8 Paid questions over x402
 - [ ] R9 Deploy skeleton (checkpoint)
 

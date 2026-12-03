@@ -86,6 +86,20 @@ describe("hcs pipeline", () => {
     expect(hedera.sent.map((s) => s.body.match(/"id":"(e-\d)"/)?.[1])).toEqual(["e-1", "e-2"]);
   });
 
+  it("gives up on a send that never answers, and says why", async () => {
+    const errors: string[] = [];
+    const drain = createDrainer({
+      db: scratch.db,
+      submit: () => new Promise(() => {}),
+      topics,
+      submitTimeoutMs: 20,
+      onError: (message) => errors.push(message),
+    });
+    await recordEvents(scratch.db, [rent]);
+    expect(await drain()).toEqual({ sent: 0, failed: true });
+    expect(errors[0]).toMatch(/no answer/);
+  });
+
   it("never sends the same message twice when drained twice at once", async () => {
     const { hedera, drain } = setUp();
     await recordEvents(scratch.db, [rent]);

@@ -44,7 +44,7 @@ function describe(world: World, state: AgentsState, resident: Resident): string 
     `secrets: ${persona.secrets.map((s) => s.fact).join(" ")}`,
     `relationships: ${relationships}`,
     `now: at ${location}; routine says ${block.activity} at ${block.at}; workplace ${persona.workplace}; money ${money}`,
-    ...(resident.lastWorkHour === hourOf(world.clock) ? ["shift this hour: already worked"] : []),
+    ...(resident.lastWorkHour === hourOf(world.clock) ? ["shift this hour: already worked, so do not choose work"] : []),
     here.length > 0 ? `here with you: ${here.join(", ")}` : "you are alone",
     "recent:",
     ...(memory.length > 0 ? memory : ["- nothing yet"]),

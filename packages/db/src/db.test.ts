@@ -5,6 +5,10 @@ import {
   backoffMs,
   confirmEvents,
   enqueue,
+  hasEvents,
+  loadState,
+  recentConfirmed,
+  saveState,
   insertEvents,
   listProofLinks,
   markDone,
@@ -58,6 +62,20 @@ describe("events", () => {
     expect(second?.consensusTimestamp).toBeNull();
   });
 
+  it("knows whether any town has written here", async () => {
+    expect(await hasEvents(scratch.db)).toBe(false);
+    await insertEvents(scratch.db, [event("e-1")]);
+    expect(await hasEvents(scratch.db)).toBe(true);
+  });
+
+  it("lists the latest confirmed events, newest first", async () => {
+    await insertEvents(scratch.db, [event("e-1"), event("e-2"), event("e-3")]);
+    await confirmEvents(scratch.db, ["e-1", "e-2"], { topicId: "0.0.5", consensusTimestamp: "1.2", sequenceNumber: 1 });
+    const recent = await recentConfirmed(scratch.db, 1);
+    expect(recent.map((r) => r.event.id)).toEqual(["e-2"]);
+    expect(recent[0]?.consensusTimestamp).toBe("1.2");
+  });
+
   it("accepts an empty batch", async () => {
     await insertEvents(scratch.db, []);
     expect(await readEvents(scratch.db)).toEqual([]);
@@ -100,5 +118,14 @@ describe("proof links", () => {
     await addProofLink(scratch.db, link);
     await addProofLink(scratch.db, link);
     expect(await listProofLinks(scratch.db)).toMatchObject([link]);
+  });
+});
+
+describe("saved state", () => {
+  it("keeps the latest value per key", async () => {
+    expect(await loadState(scratch.db, "town")).toBeUndefined();
+    await saveState(scratch.db, "town", { tick: 1 });
+    await saveState(scratch.db, "town", { tick: 2 });
+    expect(await loadState(scratch.db, "town")).toEqual({ tick: 2 });
   });
 });

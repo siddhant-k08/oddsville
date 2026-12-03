@@ -1,0 +1,106 @@
+import { insertEvents, readEvents } from "@oddsville/db";
+import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
+import { heroScenario } from "@oddsville/engine";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { everyone, fakeBrain } from "./testing/fake";
+import { openTown, type Town } from "./town";
+
+let scratch: ScratchDb;
+beforeAll(async () => {
+  scratch = await createScratchDb();
+});
+afterAll(async () => {
+  await scratch.drop();
+});
+beforeEach(async () => {
+  await scratch.reset();
+});
+
+const { config } = heroScenario();
+const open = (fake = fakeBrain()) => openTown({ db: scratch.db, config, brain: fake.brain });
+const TO_SEVEN = 6; // ticks from 06:00 to 07:00, when the first resident wakes
+
+async function steps(town: Town, count: number) {
+  for (let i = 0; i < count; i++) {
+    await town.step();
+    await town.idle();
+  }
+}
+
+describe("town", () => {
+  it("logs each tick's events and queues them for Hedera", async () => {
+    const town = await open();
+    await steps(town, TO_SEVEN);
+    expect(town.view().clock).toMatchObject({ day: 1, minute: 420 });
+    expect((await readEvents(scratch.db)).map((s) => s.event.type)).toContain("resident_moved");
+  });
+
+  it("carries on after a restart", async () => {
+    const first = await open();
+    await steps(first, 20);
+    const second = await open();
+    expect(second.view()).toEqual(first.view());
+    await steps(second, 20);
+    const ids = (await readEvents(scratch.db)).map((s) => s.event.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(second.view().clock.tick).toBe(40);
+  });
+
+  it("refuses to start a new town over an old log", async () => {
+    await insertEvents(scratch.db, [{ id: "e-1", tick: 1, day: 1, minute: 370, type: "rent_paid", residentId: "mara", amount: 1 }]);
+    await expect(open()).rejects.toThrow(/already/);
+  });
+
+  it("applies what a resident decided on the next tick", async () => {
+    const town = await open(fakeBrain(everyone({ type: "move", to: "square" })));
+    await steps(town, TO_SEVEN);
+    const { events } = await town.step();
+    expect(events).toContainEqual(expect.objectContaining({ type: "resident_moved", residentId: "priya", to: "square" }));
+    await town.idle();
+  });
+
+  it("keeps ticking while a model is slow, with one call in flight", async () => {
+    let release = () => {};
+    const stuck = new Promise<string>((done) => (release = () => done('{"actions":[]}')));
+    const fake = fakeBrain(() => stuck);
+    const town = await open(fake);
+    for (let i = 0; i < 30; i++) await town.step();
+    expect(town.view().clock.tick).toBe(30);
+    expect(fake.provider.requests).toHaveLength(1);
+    release();
+    await town.idle();
+    expect(town.status().turns).toMatchObject({ ok: 1, failed: 0 });
+  });
+
+  it("counts failed turns and lets routines carry the town", async () => {
+    const town = await open(fakeBrain(() => "nonsense"));
+    await steps(town, 30);
+    expect(town.status().turns.failed).toBeGreaterThan(0);
+    expect((await readEvents(scratch.db)).length).toBeGreaterThan(0);
+  });
+
+  it("stops asking once the day's budget is gone, even after a restart", async () => {
+    const fake = fakeBrain(undefined, 1);
+    await steps(await open(fake), 30);
+    await steps(await open(fake), 6);
+    expect(fake.provider.requests).toHaveLength(1);
+  });
+
+  it("changes nothing when a tick cannot be saved", async () => {
+    const town = await open();
+    await insertEvents(scratch.db, [{ id: "e-1", tick: 0, day: 1, minute: 360, type: "rent_paid", residentId: "mara", amount: 1 }]);
+    await steps(town, TO_SEVEN - 1);
+    const before = town.view();
+    await expect(town.step()).rejects.toThrow();
+    expect(town.view()).toEqual(before);
+    await scratch.db.execute(sql`delete from events`);
+    await town.step();
+    expect(town.view().clock.minute).toBe(420);
+  });
+
+  it("shows nothing private", async () => {
+    const view = JSON.stringify((await open()).view());
+    for (const secret of ["miller", "secrets", "goals", "routine"]) expect(view).not.toContain(secret);
+  });
+});

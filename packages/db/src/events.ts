@@ -1,5 +1,5 @@
 import { WorldEvent } from "@oddsville/shared";
-import { asc, inArray } from "drizzle-orm";
+import { asc, desc, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "./client";
 import { events } from "./schema";
 
@@ -24,12 +24,30 @@ export async function confirmEvents(db: Db, ids: string[], consensus: Consensus)
   await db.update(events).set(consensus).where(inArray(events.id, ids));
 }
 
+const toStored = (row: typeof events.$inferSelect) => ({
+  event: WorldEvent.parse(row.payload),
+  topicId: row.topicId,
+  consensusTimestamp: row.consensusTimestamp,
+  sequenceNumber: row.sequenceNumber,
+});
+
 export async function readEvents(db: Db) {
   const rows = await db.select().from(events).orderBy(asc(events.position));
-  return rows.map((row) => ({
-    event: WorldEvent.parse(row.payload),
-    topicId: row.topicId,
-    consensusTimestamp: row.consensusTimestamp,
-    sequenceNumber: row.sequenceNumber,
-  }));
+  return rows.map(toStored);
+}
+
+/** The latest events Hedera has confirmed, newest first. */
+export async function recentConfirmed(db: Db, limit: number) {
+  const rows = await db
+    .select()
+    .from(events)
+    .where(isNotNull(events.consensusTimestamp))
+    .orderBy(desc(events.position))
+    .limit(limit);
+  return rows.map(toStored);
+}
+
+export async function hasEvents(db: Db): Promise<boolean> {
+  const rows = await db.select({ position: events.position }).from(events).limit(1);
+  return rows.length > 0;
 }

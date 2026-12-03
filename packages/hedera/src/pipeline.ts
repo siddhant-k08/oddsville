@@ -16,13 +16,33 @@ export async function recordEvents(db: Db, events: WorldEvent[]): Promise<void> 
   });
 }
 
-type Options = { db: Db; submit: Submit; topics: TopicIds; now?: () => number };
+type Options = {
+  db: Db;
+  submit: Submit;
+  topics: TopicIds;
+  now?: () => number;
+  /** A send that never answers must not stall the queue for good. */
+  submitTimeoutMs?: number;
+  onError?: (message: string) => void;
+};
+
+async function answerWithin<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Hedera gave no answer in ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Sends queued messages oldest first and stops at the first failure, so the log keeps its order.
  * A crash between Hedera accepting a message and the database noting it can send it twice.
  */
-export function createDrainer({ db, submit, topics, now = Date.now }: Options) {
+export function createDrainer({ db, submit, topics, now = Date.now, submitTimeoutMs = 60_000, onError }: Options) {
   let running: Promise<{ sent: number; failed: boolean }> | undefined;
 
   async function run() {
@@ -33,9 +53,11 @@ export function createDrainer({ db, submit, topics, now = Date.now }: Options) {
       const topicId = topics[job.topic];
       let result;
       try {
-        result = await submit(topicId, job.body);
+        result = await answerWithin(submitTimeoutMs, submit(topicId, job.body));
       } catch (error) {
-        await markFailed(db, job, error instanceof Error ? error.message : String(error), now());
+        const message = error instanceof Error ? error.message : String(error);
+        onError?.(message);
+        await markFailed(db, job, message, now());
         return { sent, failed: true };
       }
       const { transactionId, consensusTimestamp, sequenceNumber } = result;

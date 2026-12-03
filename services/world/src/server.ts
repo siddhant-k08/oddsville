@@ -1,0 +1,81 @@
+import { serve } from "@hono/node-server";
+import type { ServerMessage, Snapshot } from "@oddsville/shared";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import type { Server } from "node:http";
+import { WebSocket, WebSocketServer } from "ws";
+
+const PING_MS = 30_000;
+const MAX_BACKLOG = 1_000_000;
+
+type Options = {
+  port: number;
+  snapshot: () => Promise<Snapshot>;
+  health: () => Promise<{ ok: boolean }>;
+};
+
+/** HTTP for the snapshot and health, plus a websocket at /ws that pushes every change. */
+export async function startServer({ port, snapshot, health }: Options) {
+  const app = new Hono();
+  app.use("*", cors({ origin: "*", allowMethods: ["GET"] }));
+  app.get("/health", async (c) => {
+    const report = await health();
+    return c.json(report, report.ok ? 200 : 503);
+  });
+  app.get("/snapshot", async (c) => c.json(await snapshot()));
+
+  const { server, boundPort } = await new Promise<{ server: Server; boundPort: number }>((done, fail) => {
+    const listening = serve({ fetch: app.fetch, port }, (info) =>
+      done({ server: listening as Server, boundPort: info.port }),
+    );
+    listening.on("error", fail);
+  });
+
+  const sockets = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
+  const listeners = new Set<WebSocket>();
+  const answered = new WeakSet<WebSocket>();
+  const send = (socket: WebSocket, message: ServerMessage) => socket.send(JSON.stringify(message));
+
+  sockets.on("connection", (socket) => {
+    answered.add(socket);
+    socket.on("pong", () => answered.add(socket));
+    socket.on("error", () => socket.terminate());
+    socket.on("close", () => listeners.delete(socket));
+    snapshot()
+      .then((current) => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        send(socket, { type: "snapshot", snapshot: current });
+        // Joins the broadcast only now, so the snapshot always arrives first.
+        listeners.add(socket);
+      })
+      .catch(() => socket.terminate());
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const socket of sockets.clients) {
+      if (!answered.has(socket)) {
+        socket.terminate();
+        continue;
+      }
+      answered.delete(socket);
+      socket.ping();
+    }
+  }, PING_MS);
+
+  return {
+    port: boundPort,
+    broadcast(message: ServerMessage) {
+      for (const socket of listeners) {
+        if (socket.bufferedAmount > MAX_BACKLOG) socket.terminate();
+        else if (socket.readyState === WebSocket.OPEN) send(socket, message);
+      }
+    },
+    async close() {
+      clearInterval(heartbeat);
+      for (const socket of sockets.clients) socket.terminate();
+      sockets.close();
+      server.closeAllConnections();
+      await new Promise<void>((done) => server.close(() => done()));
+    },
+  };
+}

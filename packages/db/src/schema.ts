@@ -49,3 +49,10 @@ export const proofLinks = pgTable("proof_links", {
   url: text("url").notNull().unique(),
   createdAt: instant("created_at").notNull().defaultNow(),
 });
+
+/** Restart snapshots, one row per owner. */
+export const worldState = pgTable("world_state", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  savedAt: instant("saved_at").notNull().defaultNow(),
+});

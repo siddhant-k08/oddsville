@@ -4,3 +4,4 @@ export * from "./ids";
 export * from "./market";
 export * from "./persona";
 export * from "./world";
+export * from "./wire";
