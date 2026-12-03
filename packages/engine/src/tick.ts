@@ -1,0 +1,70 @@
+import { TownAction } from "@oddsville/shared";
+import { apply } from "./apply";
+import { advance } from "./clock";
+import { emit, type Context } from "./context";
+import { chargeRent } from "./economy";
+import { createRng } from "./rng";
+import { activeStep, ruleAction } from "./rules";
+import { findResident, type Resident, type World } from "./state";
+
+/** Model decisions for this tick, by resident id. They are validated here. */
+export type Decisions = Record<string, unknown>;
+
+/** A partnership does not survive one partner ending the day in the city. */
+function strainPartnerships(ctx: Context): void {
+  for (const [key, status] of Object.entries(ctx.world.relationships)) {
+    if (status !== "partners") continue;
+    const [a = "", b = ""] = key.split("|");
+    const away = [a, b].filter((id) => findResident(ctx.world, id)?.location === "city");
+    if (away.length !== 1) continue;
+    ctx.world.relationships[key] = "rivals";
+    emit(ctx, { type: "relationship_changed", a, b, status: "rivals" });
+  }
+}
+
+function decide(ctx: Context, resident: Resident, decision: unknown): void {
+  const residentId = resident.persona.id;
+  const parsed = TownAction.safeParse(decision);
+  if (!parsed.success) {
+    ctx.rejected.push({ residentId, reason: "not a valid action" });
+    return;
+  }
+  const action = parsed.data;
+  const refusal = apply(ctx, resident, action);
+  if (refusal) {
+    ctx.rejected.push({ residentId, reason: refusal });
+  } else if (action.type === "move") {
+    const blockHour = activeStep(resident.persona.routine, ctx.world.clock.minute).hour;
+    resident.errand = { to: action.to, blockHour };
+  }
+}
+
+/**
+ * Advances the town by one tick. Pure: the same world and decisions always give the same result.
+ * A resident with a decision does that (or nothing, if it is not allowed); the rest follow their routine.
+ */
+export function tick(world: World, decisions: Decisions) {
+  const draft = structuredClone(world);
+  const rng = createRng(draft.rng);
+  const ctx: Context = { world: draft, rng, events: [], effects: [], rejected: [] };
+
+  draft.clock = advance(draft.clock);
+  if (draft.clock.day !== world.clock.day) {
+    chargeRent(ctx);
+    strainPartnerships(ctx);
+  }
+
+  for (const resident of draft.residents) {
+    if (Object.hasOwn(decisions, resident.persona.id)) {
+      decide(ctx, resident, decisions[resident.persona.id]);
+    } else {
+      apply(ctx, resident, ruleAction(ctx, resident));
+    }
+  }
+  for (const residentId of Object.keys(decisions)) {
+    if (!findResident(draft, residentId)) ctx.rejected.push({ residentId, reason: "no such resident" });
+  }
+
+  draft.rng = rng.state;
+  return { world: draft, events: ctx.events, effects: ctx.effects, rejected: ctx.rejected };
+}

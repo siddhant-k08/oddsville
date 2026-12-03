@@ -3,7 +3,7 @@
 ## Day 1: the loop that earns
 - [x] R1 Scaffold
 - [x] R2 Shared schemas
-- [ ] R3 Engine
+- [x] R3 Engine
 - [ ] R4 Personas and seeded scenario
 - [ ] R5 Agents
 - [ ] R6 Database and HCS
