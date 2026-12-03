@@ -12,17 +12,29 @@ type Options = {
   port: number;
   snapshot: () => Promise<Snapshot>;
   health: () => Promise<{ ok: boolean }>;
+  /** Adds further routes, such as the paid ones. */
+  mount?: (app: Hono) => void;
 };
 
 /** HTTP for the snapshot and health, plus a websocket at /ws that pushes every change. */
-export async function startServer({ port, snapshot, health }: Options) {
+export async function startServer({ port, snapshot, health, mount }: Options) {
   const app = new Hono();
-  app.use("*", cors({ origin: "*", allowMethods: ["GET"] }));
+  app.use(
+    "*",
+    cors({
+      origin: "*",
+      allowMethods: ["GET", "POST"],
+      allowHeaders: ["content-type", "payment-signature", "x-payment"],
+      // A paying page has to read the price and the receipt of payment.
+      exposeHeaders: ["payment-required", "payment-response"],
+    }),
+  );
   app.get("/health", async (c) => {
     const report = await health();
     return c.json(report, report.ok ? 200 : 503);
   });
   app.get("/snapshot", async (c) => c.json(await snapshot()));
+  mount?.(app);
 
   const { server, boundPort } = await new Promise<{ server: Server; boundPort: number }>((done, fail) => {
     const listening = serve({ fetch: app.fetch, port }, (info) =>

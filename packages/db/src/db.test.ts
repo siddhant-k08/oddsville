@@ -5,6 +5,11 @@ import {
   backoffMs,
   confirmEvents,
   enqueue,
+  findReceipt,
+  insertReceipt,
+  receiptConfirmed,
+  settledCount,
+  settleReceipt,
   hasEvents,
   loadState,
   recentConfirmed,
@@ -127,5 +132,36 @@ describe("saved state", () => {
     await saveState(scratch.db, "town", { tick: 1 });
     await saveState(scratch.db, "town", { tick: 2 });
     expect(await loadState(scratch.db, "town")).toEqual({ tick: 2 });
+  });
+});
+
+describe("receipts", () => {
+  const draft = {
+    questionId: "q-1",
+    residentId: "dev",
+    question: "Are you staying?",
+    mode: "lie" as const,
+    answer: "Of course.",
+    salt: "a".repeat(32),
+    commitment: "b".repeat(64),
+    asset: "0.0.429274",
+    amount: "100000",
+  };
+
+  it("keeps the answer and salt, then notes consensus and payment", async () => {
+    await insertReceipt(scratch.db, draft);
+    await receiptConfirmed(scratch.db, "q-1", { topicId: "0.0.2", consensusTimestamp: "5.1", sequenceNumber: 3 });
+    await settleReceipt(scratch.db, "q-1", { payer: "0.0.9", paymentTransaction: "tx", counted: true });
+    expect(await findReceipt(scratch.db, "q-1")).toMatchObject({ ...draft, consensusTimestamp: "5.1", payer: "0.0.9", counted: true });
+    expect((await findReceipt(scratch.db, "q-1"))?.settledAt).toBeInstanceOf(Date);
+  });
+
+  it("counts only the answers that were paid for", async () => {
+    await insertReceipt(scratch.db, draft);
+    await insertReceipt(scratch.db, { ...draft, questionId: "q-2" });
+    expect(await settledCount(scratch.db, "dev")).toBe(0);
+    await settleReceipt(scratch.db, "q-2", { payer: "0.0.9", paymentTransaction: "tx", counted: false });
+    expect(await settledCount(scratch.db, "dev")).toBe(1);
+    expect(await settledCount(scratch.db, "mara")).toBe(0);
   });
 });

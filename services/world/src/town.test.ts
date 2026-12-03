@@ -104,3 +104,25 @@ describe("town", () => {
     for (const secret of ["miller", "secrets", "goals", "routine"]) expect(view).not.toContain(secret);
   });
 });
+
+describe("town and paid answers", () => {
+  const paid = (n: number) => ({ residentId: "dev", questionId: `q-${n}`, commitment: "a".repeat(64), note: "You answered." });
+
+  it("records an answer between ticks without ever reusing an event id", async () => {
+    const town = await open();
+    await steps(town, TO_SEVEN - 1);
+    await Promise.all([town.step(), town.recordPaidAnswer(paid(1)), town.step(), town.recordPaidAnswer(paid(2))]);
+    await town.idle();
+    const events = (await readEvents(scratch.db)).map((s) => s.event);
+    expect(events.filter((e) => e.type === "paid_answer")).toHaveLength(2);
+    expect(new Set(events.map((e) => e.id)).size).toBe(events.length);
+  });
+
+  it("keeps the answer in the resident's memory across a restart", async () => {
+    await (await open()).recordPaidAnswer(paid(1));
+    const fake = fakeBrain(() => '{"mode":"truth","text":"Yes."}');
+    const restarted = await open(fake);
+    await restarted.consider("dev", "What did you say?", "0.10 USDC");
+    expect(fake.provider.requests[0]?.prompt).toContain("You answered.");
+  });
+});

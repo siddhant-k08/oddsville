@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -56,3 +56,29 @@ export const worldState = pgTable("world_state", {
   value: jsonb("value").notNull(),
   savedAt: instant("saved_at").notNull().defaultNow(),
 });
+
+/** Paid answers. The answer, mode and salt stay private here until the reveal. */
+export const receipts = pgTable(
+  "receipts",
+  {
+    questionId: text("question_id").primaryKey(),
+    residentId: text("resident_id").notNull(),
+    question: text("question").notNull(),
+    mode: text("mode", { enum: ["truth", "lie", "refuse"] }).notNull(),
+    answer: text("answer").notNull(),
+    salt: text("salt").notNull(),
+    commitment: text("commitment").notNull(),
+    asset: text("asset").notNull(),
+    amount: text("amount").notNull(),
+    topicId: text("topic_id"),
+    consensusTimestamp: text("consensus_timestamp"),
+    sequenceNumber: integer("sequence_number"),
+    payer: text("payer"),
+    paymentTransaction: text("payment_transaction"),
+    /** False for our own demo payer, whose money is not revenue. */
+    counted: boolean("counted").notNull().default(false),
+    settledAt: instant("settled_at"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("receipts_resident_idx").on(table.residentId)],
+);

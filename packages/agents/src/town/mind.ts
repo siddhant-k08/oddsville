@@ -21,6 +21,7 @@ export function createAgentsState(world: World): AgentsState {
 type Notice = { id: string; text: string; urgent?: boolean };
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const timeOf = (minute: number) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
 
 /** Who learns what from one event. Walking and shifts are too ordinary to remember. */
 function notices(world: World, event: WorldEvent): Notice[] {
@@ -73,7 +74,7 @@ function notices(world: World, event: WorldEvent): Notice[] {
 export function observe(state: AgentsState, world: World, events: WorldEvent[]): AgentsState {
   const next = structuredClone(state);
   for (const event of events) {
-    const when = `Day ${event.day} ${pad(Math.floor(event.minute / 60))}:${pad(event.minute % 60)}`;
+    const when = `Day ${event.day} ${timeOf(event.minute)}`;
     for (const notice of notices(world, event)) {
       const mind = next.minds[notice.id];
       if (!mind) continue;
@@ -90,6 +91,17 @@ function setUrgent(state: AgentsState, ids: string[], urgent: boolean): AgentsSt
   for (const id of ids) {
     const mind = next.minds[id];
     if (mind) mind.urgent = urgent;
+  }
+  return next;
+}
+
+/** Adds a private note to one resident's memory. */
+export function remember(state: AgentsState, id: string, clock: { day: number; minute: number }, note: string): AgentsState {
+  const next = structuredClone(state);
+  const mind = next.minds[id];
+  if (mind) {
+    mind.memory.push(`Day ${clock.day} ${timeOf(clock.minute)} ${note}`);
+    mind.memory.splice(0, mind.memory.length - MEMORY_LIMIT);
   }
   return next;
 }

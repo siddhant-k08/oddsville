@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { startService, type Service } from "./service";
 import { fakeBrain } from "./testing/fake";
+import { fakeFacilitator } from "./testing/x402";
 
 let scratch: ScratchDb;
 let service: Service;
@@ -28,6 +29,16 @@ beforeAll(async () => {
     tickMs: 10,
     drainMs: 10,
     log: () => {},
+    ask: {
+      scenario: heroScenario().scenario,
+      facilitator: fakeFacilitator().client,
+      payTo: "0.0.100",
+      asset: "0.0.429274",
+      amount: "100000",
+      priceLabel: "0.10 USDC",
+      ownAccounts: [],
+      demo: { pay: async () => new Response("{}", { status: 503 }), perHour: 5 },
+    },
   });
 });
 afterAll(async () => {
@@ -67,6 +78,21 @@ describe("world service", () => {
     const response = await get("/health");
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, turns: { failed: 0 }, hcs: { failures: 0 } });
+  });
+
+  it("asks for payment over HTTP, in a way a browser page can read", async () => {
+    const response = await fetch(`http://127.0.0.1:${service.port}/residents/dev/ask`, { method: "POST" });
+    expect(response.status).toBe(402);
+    expect(response.headers.get("payment-required")).toBeTruthy();
+    expect(response.headers.get("access-control-expose-headers")).toContain("payment-required");
+  });
+
+  it("offers the demo payer", async () => {
+    const response = await fetch(`http://127.0.0.1:${service.port}/demo/ask`, {
+      method: "POST",
+      body: JSON.stringify({ residentId: "dev", question: "Staying?" }),
+    });
+    expect(response.status).toBe(503);
   });
 
   it("answers unknown paths with 404", async () => {

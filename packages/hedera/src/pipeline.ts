@@ -26,7 +26,7 @@ type Options = {
   onError?: (message: string) => void;
 };
 
-async function answerWithin<T>(ms: number, work: Promise<T>): Promise<T> {
+export async function answerWithin<T>(ms: number, work: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`Hedera gave no answer in ${ms} ms`)), ms);

@@ -15,6 +15,13 @@
       "when": 1796319413806,
       "tag": "0001_world_state",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796321897861,
+      "tag": "0002_receipts",
+      "breakpoints": true
     }
   ]
 }

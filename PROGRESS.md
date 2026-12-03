@@ -8,7 +8,7 @@
 - [x] R5 Agents
 - [x] R6 Database and HCS
 - [x] R7 World service
-- [ ] R8 Paid questions over x402
+- [x] R8 Paid questions over x402
 - [ ] R9 Deploy skeleton (checkpoint)
 
 ## Day 2: markets, broker, ENS, the town

@@ -29,7 +29,8 @@ const clip = (text: string) => {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-function describe(world: World, state: AgentsState, resident: Resident): string {
+/** Everything one resident knows, as the model is told it. */
+export function describeResident(world: World, state: AgentsState, resident: Resident): string {
   const { persona, location, money } = resident;
   const block = activeStep(persona.routine, world.clock.minute);
   const here = world.residents.filter((r) => r !== resident && r.location === location).map((r) => r.persona.id);
@@ -69,7 +70,7 @@ export function buildTownPrompt(
   const prompt = [
     `Day ${day}, ${pad(Math.floor(minute / 60))}:${pad(minute % 60)}.`,
     markets.length > 0 ? ["Open markets:", ...markets].join("\n") : "Open markets: none, so nobody can trade.",
-    ...thinkers.map((r) => describe(world, state, r)),
+    ...thinkers.map((r) => describeResident(world, state, r)),
     `Give one action for each of: ${thinkers.map((r) => r.persona.id).join(", ")}.`,
   ].join("\n\n");
   return { system: SYSTEM, prompt };

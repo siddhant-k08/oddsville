@@ -16,7 +16,9 @@
     "db:migrate": "tsx --env-file=.env packages/db/src/migrate-cli.ts",
     "hcs:topics": "tsx --env-file=.env packages/hedera/src/topics-cli.ts",
     "hcs:smoke": "tsx --env-file=.env packages/hedera/src/smoke-cli.ts",
-    "world": "tsx --env-file-if-exists=.env services/world/src/main.ts"
+    "world": "tsx --env-file-if-exists=.env services/world/src/main.ts",
+    "x402:accounts": "tsx --env-file=.env packages/hedera/src/accounts-cli.ts",
+    "x402:ask": "tsx --env-file=.env services/world/src/ask-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

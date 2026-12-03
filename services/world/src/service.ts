@@ -1,6 +1,13 @@
 import { pendingCount, recentConfirmed, type Db } from "@oddsville/db";
-import type { WorldConfig } from "@oddsville/engine";
+import type { Scenario, WorldConfig } from "@oddsville/engine";
 import { createDrainer, type Submit, type TopicIds } from "@oddsville/hedera";
+import type { WorldEvent } from "@oddsville/shared";
+import type { FacilitatorClient } from "@x402/core/server";
+import type { Hono } from "hono";
+import { demoRoutes, type Pay } from "./ask/demo";
+import { createDesk } from "./ask/desk";
+import { createRateLimit } from "./ask/limit";
+import { askRoutes } from "./ask/routes";
 import { createLoop } from "./loop";
 import { startServer } from "./server";
 import { openTown, type Brain } from "./town";
@@ -8,6 +15,20 @@ import { groupLog } from "./view";
 
 const LOG_ROWS = 100;
 const GRACE_MS = 2000;
+const HOUR_MS = 60 * 60 * 1000;
+/** Most demo questions paid in an hour, whoever asks. */
+const DEMO_OVERALL = 60;
+
+export type AskOptions = {
+  scenario: Scenario;
+  facilitator: FacilitatorClient;
+  payTo: string;
+  asset: string;
+  amount: string;
+  priceLabel: string;
+  ownAccounts: string[];
+  demo?: { pay: Pay; perHour: number };
+};
 
 type Options = {
   db: Db;
@@ -18,6 +39,8 @@ type Options = {
   port: number;
   tickMs: number;
   drainMs?: number;
+  /** Paid questions. Left out, the town runs without them. */
+  ask?: AskOptions;
   log: (message: string) => void;
 };
 
@@ -25,7 +48,7 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, ask, log } = options;
   const town = await openTown({ db, config, brain, log });
   const drain = createDrainer({ db, submit, topics, onError: (m) => log(`hcs: ${m}`) });
 
@@ -48,7 +71,23 @@ export async function startService(options: Options) {
     };
   }
 
-  const server = await startServer({ port, health, snapshot: async () => ({ ...view(), log: await readLog() }) });
+  function mountPaid(app: Hono, options: AskOptions) {
+    const { demo, facilitator, payTo, asset, amount } = options;
+    const desk = createDesk({ db, town, submit, receiptsTopic: topics.receipts, log, ...options });
+    const onRecorded = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
+    app.route("/", askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded, log }));
+    if (demo) {
+      const allow = createRateLimit({ perVisitor: demo.perHour, overall: DEMO_OVERALL, windowMs: HOUR_MS });
+      app.route("/", demoRoutes({ has: town.has, pay: demo.pay, allow, log }));
+    }
+  }
+
+  const server: Awaited<ReturnType<typeof startServer>> = await startServer({
+    port,
+    health,
+    snapshot: async () => ({ ...view(), log: await readLog() }),
+    ...(ask ? { mount: (app: Hono) => mountPaid(app, ask) } : {}),
+  });
 
   const ticker = createLoop({
     delayMs: interval,
