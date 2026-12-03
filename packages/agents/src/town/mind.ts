@@ -1,0 +1,100 @@
+import type { World } from "@oddsville/engine";
+import type { WorldEvent } from "@oddsville/shared";
+import { z } from "zod";
+
+export const MEMORY_LIMIT = 30;
+
+export const Mind = z.object({
+  memory: z.array(z.string()),
+  /** Something happened that they should react to at the next slot. */
+  urgent: z.boolean(),
+});
+export type Mind = z.infer<typeof Mind>;
+
+export const AgentsState = z.object({ minds: z.record(z.string(), Mind) });
+export type AgentsState = z.infer<typeof AgentsState>;
+
+export function createAgentsState(world: World): AgentsState {
+  return { minds: Object.fromEntries(world.residents.map((r) => [r.persona.id, { memory: [], urgent: false }])) };
+}
+
+type Notice = { id: string; text: string; urgent?: boolean };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Who learns what from one event. Walking and shifts are too ordinary to remember. */
+function notices(world: World, event: WorldEvent): Notice[] {
+  const nameOf = (id: string) => world.residents.find((r) => r.persona.id === id)?.persona.name ?? id;
+  const everyone = (text: string, urgent: string[] = []) =>
+    world.residents.map((r) => ({ id: r.persona.id, text, urgent: urgent.includes(r.persona.id) }));
+  const question = (marketId: string) => world.markets.find((m) => m.id === marketId)?.question ?? marketId;
+
+  switch (event.type) {
+    case "resident_talked": {
+      const { residentId, to, location, text } = event;
+      const bystanders = world.residents
+        .filter((r) => r.location === location && r.persona.id !== residentId && r.persona.id !== to)
+        .map((r) => ({ id: r.persona.id, text: `${nameOf(residentId)} told ${nameOf(to)}: "${text}"` }));
+      return [
+        { id: residentId, text: `You told ${nameOf(to)}: "${text}"` },
+        { id: to, text: `${nameOf(residentId)} told you: "${text}"`, urgent: true },
+        ...bystanders,
+      ];
+    }
+    case "item_bought":
+      return [{ id: event.residentId, text: `You bought ${event.item} for ${event.price}.` }];
+    case "rent_paid":
+      return [{ id: event.residentId, text: `You paid ${event.amount} rent.` }];
+    case "business_status_changed":
+      return everyone(`${nameOf(event.residentId)}'s business is now ${event.open ? "open" : "closed"}.`);
+    case "relationship_changed":
+      return everyone(`${nameOf(event.a)} and ${nameOf(event.b)} are now ${event.status}.`, [event.a, event.b]);
+    case "paid_answer":
+      return [{ id: event.residentId, text: "You answered a paid question." }];
+    case "receipt_revealed": {
+      const kind = { truth: "the truth", lie: "a lie", refuse: "a refusal" }[event.mode];
+      const text = `The Gazette revealed that a paid answer by ${nameOf(event.residentId)} was ${kind}: "${event.answer}"`;
+      return everyone(text, [event.residentId]);
+    }
+    case "market_opened":
+      return everyone(`A market opened: "${event.market.question}"`, event.market.subjects);
+    case "market_resolved":
+      return everyone(`A market resolved ${event.outcome}: "${question(event.marketId)}"`);
+    case "trade_executed":
+      return [{ id: event.residentId, text: `You bought ${event.side} on "${question(event.marketId)}".` }];
+    case "resident_moved":
+    case "resident_worked":
+    case "market_closed":
+      return [];
+  }
+}
+
+/** Adds what happened to each resident's memory. The world is the one the events led to. */
+export function observe(state: AgentsState, world: World, events: WorldEvent[]): AgentsState {
+  const next = structuredClone(state);
+  for (const event of events) {
+    const when = `Day ${event.day} ${pad(Math.floor(event.minute / 60))}:${pad(event.minute % 60)}`;
+    for (const notice of notices(world, event)) {
+      const mind = next.minds[notice.id];
+      if (!mind) continue;
+      mind.memory.push(`${when} ${notice.text}`);
+      mind.memory.splice(0, mind.memory.length - MEMORY_LIMIT);
+      if (notice.urgent) mind.urgent = true;
+    }
+  }
+  return next;
+}
+
+function setUrgent(state: AgentsState, ids: string[], urgent: boolean): AgentsState {
+  const next = structuredClone(state);
+  for (const id of ids) {
+    const mind = next.minds[id];
+    if (mind) mind.urgent = urgent;
+  }
+  return next;
+}
+
+/** Asks a resident to think at the next slot, for example when odds about them move. */
+export const nudge = (state: AgentsState, id: string) => setUrgent(state, [id], true);
+/** Marks residents as being asked now. */
+export const attend = (state: AgentsState, ids: string[]) => setUrgent(state, ids, false);

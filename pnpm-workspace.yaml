@@ -2,3 +2,7 @@ packages:
   - packages/*
   - services/*
   - apps/*
+# esbuild (used by tsx) needs its install script; protobufjs's is not needed.
+allowBuilds:
+  esbuild: true
+  protobufjs: false

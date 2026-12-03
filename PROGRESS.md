@@ -5,7 +5,7 @@
 - [x] R2 Shared schemas
 - [x] R3 Engine
 - [x] R4 Personas and seeded scenario
-- [ ] R5 Agents
+- [x] R5 Agents
 - [ ] R6 Database and HCS
 - [ ] R7 World service
 - [ ] R8 Paid questions over x402
