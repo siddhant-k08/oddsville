@@ -68,6 +68,12 @@ describe("answerQuestion", () => {
     expect(await answerQuestion(llm, { ...ask, script })).toEqual({ ok: false, reason: "malformed" });
   });
 
+  it("never ends an answer in a space, which would break its hash once read back", async () => {
+    const { llm } = llmSaying(reply("truth", `${"a".repeat(499)} tail`));
+    const answer = await answerQuestion(llm, ask);
+    expect(answer.ok && answer.text).toBe("a".repeat(499));
+  });
+
   it("cleans and shortens what comes back", async () => {
     const dash = String.fromCharCode(0x2014);
     const { llm } = llmSaying(reply("truth", `Well ${dash} ${"a".repeat(600)}`));

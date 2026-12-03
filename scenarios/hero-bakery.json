@@ -4,7 +4,16 @@
   "gazetteId": "wren",
   "brokerId": "juno",
   "businesses": [
-    { "location": "bakery", "ownerId": "mara", "staff": ["mara", "dev"], "shiftsNeeded": 45, "open": false }
+    {
+      "location": "bakery",
+      "ownerId": "mara",
+      "staff": [
+        "mara",
+        "dev"
+      ],
+      "shiftsNeeded": 45,
+      "open": false
+    }
   ],
   "scriptedAnswers": [
     {
@@ -14,5 +23,10 @@
       "secretId": "city-job",
       "brief": "Answer the question warmly while hiding the city job. Claim to be fully committed to the bakery and to Oddsville."
     }
-  ]
+  ],
+  "openingMarket": {
+    "residentId": "mara",
+    "headline": "Flour on credit: can Mara's bakery open in time?",
+    "openingProbability": 0.7
+  }
 }

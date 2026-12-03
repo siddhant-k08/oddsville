@@ -35,6 +35,7 @@ export async function startServer({ port, snapshot, health, mount }: Options) {
       exposeHeaders: ["payment-required", "payment-response"],
     }),
   );
+  app.get("/", (c) => c.json({ name: "oddsville world", health: "/health", snapshot: "/snapshot" }));
   app.get("/health", async (c) => {
     const report = await health();
     return c.json(report, report.ok ? 200 : 503);

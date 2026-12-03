@@ -12,7 +12,7 @@
 - [x] R9 Deploy skeleton (checkpoint)
 
 ## Day 2: markets, broker, ENS, the town
-- [ ] R10 Markets and the Reckoning
+- [x] R10 Markets and the Reckoning
 - [ ] R11 Information broker
 - [ ] R12 ENS
 - [ ] R13 Web town (checkpoint)

@@ -1,0 +1,99 @@
+import { findReceipt, insertReceipt, readEvents, settleReceipt } from "@oddsville/db";
+import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
+import { heroScenario, TICKS_PER_DAY } from "@oddsville/engine";
+import { commitmentOf } from "@oddsville/hedera";
+import type { WorldEvent } from "@oddsville/shared";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakeBrain } from "./testing/fake";
+import { openTown, type Town } from "./town";
+
+let scratch: ScratchDb;
+beforeAll(async () => {
+  scratch = await createScratchDb();
+});
+afterAll(async () => {
+  await scratch.drop();
+});
+beforeEach(async () => {
+  await scratch.reset();
+});
+
+const { config, scenario } = heroScenario();
+const TO_EIGHT = 12;
+const END_OF_DAY_3 = 3 * TICKS_PER_DAY - 36;
+
+const editor = () =>
+  fakeBrain(({ prompt }) =>
+    prompt.includes("Questions you may open") ? '{"pick":0,"headline":"Dough and doubt","probability":0.64}' : '{"actions":[]}',
+  );
+
+async function open(fake = editor(), news: WorldEvent[] = []) {
+  return openTown({ db: scratch.db, config, brain: fake.brain, gazette: scenario, onNews: (events) => news.push(...events) });
+}
+
+async function steps(town: Town, count: number) {
+  for (let i = 0; i < count; i++) {
+    await town.step();
+    await town.idle();
+  }
+}
+
+const events = async () => (await readEvents(scratch.db)).map((s) => s.event);
+
+async function paidAnswer(questionId: string, residentId: string, settled = true, askedDay = 1) {
+  const parts = { questionId, mode: "lie" as const, answer: "I am staying put.", salt: "c".repeat(32) };
+  await insertReceipt(scratch.db, { ...parts, askedDay, residentId, question: "Staying?", commitment: commitmentOf(parts), asset: "0.0.429274", amount: "100000" });
+  if (settled) await settleReceipt(scratch.db, questionId, { payer: "0.0.9", paymentTransaction: "tx", counted: true });
+}
+
+describe("the Gazette", () => {
+  it("opens the seeded bakery market on the first morning, at the seeded odds in the editor's words", async () => {
+    const news: WorldEvent[] = [];
+    const town = await open(editor(), news);
+    await steps(town, TO_EIGHT);
+    expect(town.view().markets).toMatchObject([
+      { id: "m-1", headline: "Dough and doubt", openingProbability: 0.7, closeDay: 3, subjects: ["mara", "dev"] },
+    ]);
+    expect(news).toMatchObject([{ type: "market_opened" }]);
+    expect((await events()).filter((e) => e.type === "market_opened")).toHaveLength(1);
+  });
+
+  it("opens the seeded market with its own headline when no model answers", async () => {
+    const town = await open(fakeBrain(() => "nonsense"));
+    await steps(town, TO_EIGHT);
+    expect(town.view().markets).toMatchObject([{ headline: scenario.openingMarket?.headline, openingProbability: 0.7 }]);
+  });
+
+  it("opens further markets later, never two on one thing", async () => {
+    const town = await open();
+    await steps(town, TO_EIGHT + 24);
+    const kinds = town.view().markets.map((m) => JSON.stringify(m.condition));
+    expect(town.view().markets[1]?.openingProbability).toBe(0.64);
+    expect(kinds.length).toBeGreaterThan(1);
+    expect(new Set(kinds).size).toBe(kinds.length);
+  });
+});
+
+describe("the Reckoning", () => {
+  it("resolves the bakery market by code and opens the receipts of those it was about", async () => {
+    const town = await open();
+    await steps(town, TO_EIGHT);
+    await paidAnswer("q-dev", "dev");
+    await paidAnswer("q-unpaid", "dev", false);
+    await paidAnswer("q-wren", "wren");
+    await steps(town, END_OF_DAY_3 - TO_EIGHT);
+
+    const all = await events();
+    expect(all).toContainEqual(expect.objectContaining({ type: "market_resolved", marketId: "m-1", outcome: "yes" }));
+    const reveals = all.flatMap((e) => (e.type === "receipt_revealed" ? [e] : []));
+    const revealed = reveals.filter((e) => e.questionId === "q-dev");
+    expect(revealed).toHaveLength(1);
+    // Shorter markets about Dev closed earlier, but the one open when Dev answered kept the seal.
+    expect(all.some((e) => e.type === "market_resolved" && e.day < 4)).toBe(true);
+    expect(revealed[0]?.day).toBe(4);
+    expect(reveals.map((e) => e.questionId)).not.toContain("q-unpaid");
+    for (const reveal of reveals) expect(commitmentOf(reveal)).toBe(reveal.commitment);
+    expect((await findReceipt(scratch.db, "q-dev"))?.revealedAt).toBeInstanceOf(Date);
+    expect((await findReceipt(scratch.db, "q-unpaid"))?.revealedAt).toBeNull();
+  });
+});

@@ -1,4 +1,4 @@
-import { AnswerMode, Persona, ResidentId } from "@oddsville/shared";
+import { AnswerMode, Persona, Probability, ResidentId } from "@oddsville/shared";
 import { z } from "zod";
 import heroFile from "../../../scenarios/hero-bakery.json" with { type: "json" };
 import dev from "../../../scenarios/personas/dev.json" with { type: "json" };
@@ -27,6 +27,10 @@ export const Scenario = z.object({
   brokerId: ResidentId,
   businesses: z.array(BusinessConfig),
   scriptedAnswers: z.array(ScriptedAnswer),
+  /** The first market the Gazette opens: whether this resident's business opens. Disclosed publicly. */
+  openingMarket: z
+    .object({ residentId: ResidentId, headline: z.string().min(1), openingProbability: Probability })
+    .optional(),
 });
 export type Scenario = z.infer<typeof Scenario>;
 
@@ -44,6 +48,10 @@ export function parseScenario(raw: unknown, personas: Persona[]): Scenario {
     if (!persona(script.residentId).secrets.some((s) => s.id === script.secretId)) {
       throw new Error(`${script.residentId} has no secret ${script.secretId}`);
     }
+  }
+  const opening = scenario.openingMarket;
+  if (opening && !scenario.businesses.some((b) => b.ownerId === opening.residentId)) {
+    throw new Error(`${opening.residentId} has no business for the opening market`);
   }
   return scenario;
 }

@@ -39,6 +39,8 @@ type Options = {
   port: number;
   tickMs: number;
   drainMs?: number;
+  /** Turns the Gazette on. */
+  gazette?: Scenario;
   /** Paid questions. Left out, the town runs without them. */
   ask?: AskOptions;
   log: (message: string) => void;
@@ -48,8 +50,10 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, ask, log } = options;
-  const town = await openTown({ db, config, brain, log });
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ask, log } = options;
+  // News that arrives between ticks is pushed out like a tick.
+  const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
+  const town = await openTown({ db, config, brain, log, onNews: publish, ...(gazette ? { gazette } : {}) });
   for (const topicId of [topics.world, topics.receipts]) {
     await addProofLink(db, { feature: "hcs_topic", network: NETWORK, ref: topicId, url: hashscanTopic(topicId) });
   }
@@ -77,8 +81,7 @@ export async function startService(options: Options) {
   function mountPaid(app: Hono, options: AskOptions) {
     const { demo, facilitator, payTo, asset, amount } = options;
     const desk = createDesk({ db, town, submit, receiptsTopic: topics.receipts, log, ...options });
-    const onRecorded = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
-    app.route("/", askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded, log }));
+    app.route("/", askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded: publish, log }));
     if (demo) {
       const allow = createRateLimit({ perVisitor: demo.perHour, overall: DEMO_OVERALL, windowMs: HOUR_MS });
       app.route("/", demoRoutes({ has: town.has, pay: demo.pay, allow, log }));

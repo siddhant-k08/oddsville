@@ -18,7 +18,8 @@
     "hcs:smoke": "tsx --env-file=.env packages/hedera/src/smoke-cli.ts",
     "world": "tsx --env-file-if-exists=.env services/world/src/main.ts",
     "x402:accounts": "tsx --env-file=.env packages/hedera/src/accounts-cli.ts",
-    "x402:ask": "tsx --env-file=.env services/world/src/ask-cli.ts"
+    "x402:ask": "tsx --env-file=.env services/world/src/ask-cli.ts",
+    "verify:receipt": "tsx --env-file-if-exists=.env packages/hedera/src/verify-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

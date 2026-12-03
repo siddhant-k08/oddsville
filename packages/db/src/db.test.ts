@@ -22,7 +22,10 @@ import {
   markFailed,
   oldestPending,
   pendingCount,
+  markRevealed,
   readEvents,
+  recentEvents,
+  unrevealedReceipts,
 } from "./index";
 import { createScratchDb, type ScratchDb } from "./testing";
 
@@ -148,6 +151,7 @@ describe("receipts", () => {
     commitment: "b".repeat(64),
     asset: "0.0.429274",
     amount: "100000",
+    askedDay: 1,
   };
 
   it("keeps the answer and salt, then notes consensus and payment", async () => {
@@ -183,5 +187,45 @@ describe("leases", () => {
     expect(await acquireLease(scratch.db, "town", "b", 1)).toBe(true);
     await new Promise((done) => setTimeout(done, 20));
     expect(await acquireLease(scratch.db, "town", "c", 60_000)).toBe(true);
+  });
+});
+
+describe("reveals", () => {
+  const draft = {
+    questionId: "q-1",
+    residentId: "dev",
+    question: "Staying?",
+    mode: "lie" as const,
+    answer: "Of course.",
+    salt: "a".repeat(32),
+    commitment: "b".repeat(64),
+    asset: "0.0.429274",
+    amount: "100000",
+    askedDay: 1,
+  };
+  const paid = { payer: "0.0.9", paymentTransaction: "tx", counted: true };
+
+  it("lists paid answers about these residents that are still sealed", async () => {
+    for (const [questionId, residentId] of [["q-1", "dev"], ["q-2", "dev"], ["q-3", "juno"]] as const) {
+      await insertReceipt(scratch.db, { ...draft, questionId, residentId });
+    }
+    await settleReceipt(scratch.db, "q-1", paid);
+    await settleReceipt(scratch.db, "q-3", paid);
+    expect((await unrevealedReceipts(scratch.db, ["dev", "mara"])).map((r) => r.questionId)).toEqual(["q-1"]);
+    await markRevealed(scratch.db, ["q-1"]);
+    expect(await unrevealedReceipts(scratch.db, ["dev"])).toEqual([]);
+    expect(await unrevealedReceipts(scratch.db, [])).toEqual([]);
+  });
+});
+
+describe("recent events", () => {
+  it("returns the latest of the wanted kinds, oldest first", async () => {
+    await insertEvents(scratch.db, [
+      event("e-1"),
+      { id: "e-2", tick: 1, day: 1, minute: 370, type: "market_closed", marketId: "m-1" },
+      event("e-3"),
+      event("e-4"),
+    ]);
+    expect((await recentEvents(scratch.db, ["rent_paid"], 2)).map((e) => e.id)).toEqual(["e-3", "e-4"]);
   });
 });

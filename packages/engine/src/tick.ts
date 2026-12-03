@@ -3,6 +3,7 @@ import { apply } from "./apply";
 import { advance } from "./clock";
 import { emit, type Context } from "./context";
 import { chargeRent } from "./economy";
+import { closeMarkets } from "./markets";
 import { createRng } from "./rng";
 import { activeStep, ruleAction } from "./rules";
 import { findResident, type Resident, type World } from "./state";
@@ -52,6 +53,8 @@ export function tick(world: World, decisions: Decisions) {
   if (draft.clock.day !== world.clock.day) {
     chargeRent(ctx);
     strainPartnerships(ctx);
+    // Settled on the town as the day left it, before anyone moves.
+    closeMarkets(ctx);
   }
 
   for (const resident of draft.residents) {

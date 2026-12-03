@@ -11,6 +11,11 @@ describe("worldConfig", () => {
     expect(worldConfig(env)).toEqual({ databaseUrl: "postgres://x", port: 10000, mode: "broadcast", seed: "s" });
   });
 
+  it("lets a local run set its own tick length", () => {
+    expect(worldConfig({ DATABASE_URL: "x", TICK_MS: "2500" })).toMatchObject({ tickMs: 2500 });
+    expect(() => worldConfig({ DATABASE_URL: "x", TICK_MS: "5" })).toThrow();
+  });
+
   it.each<[string, Record<string, string>]>([
     ["no database", {}],
     ["a bad port", { DATABASE_URL: "x", WORLD_PORT: "nope" }],

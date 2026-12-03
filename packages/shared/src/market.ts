@@ -32,6 +32,7 @@ export const Market = MarketTemplate.extend({
   headline: z.string().trim().min(1).max(140),
   openingProbability: z.number().min(0.05).max(0.95),
   status: z.enum(["open", "closed", "resolved"]),
+  openedDay: Day.optional(),
   outcome: Side.optional(),
 }).refine((m) => (m.status === "resolved") === (m.outcome !== undefined), "only resolved markets have an outcome");
 export type Market = z.infer<typeof Market>;

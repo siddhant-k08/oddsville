@@ -1,4 +1,7 @@
 export * from "./answer/answer";
+export * from "./gazette/candidates";
+export * from "./gazette/gazette";
+export * from "./gazette/news";
 export * from "./llm/budget";
 export * from "./llm/client";
 export * from "./llm/config";

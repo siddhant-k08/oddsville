@@ -20,7 +20,8 @@ const Text = z
   .string()
   .trim()
   .min(1)
-  .transform((text) => plainText(text).slice(0, MAX_ANSWER));
+  // Trimmed after cutting: a trailing space would be lost on the way back and break the hash.
+  .transform((text) => plainText(text).slice(0, MAX_ANSWER).trim());
 
 export type Question = {
   world: World;

@@ -1,4 +1,4 @@
-import { WorldEvent } from "@oddsville/shared";
+import { WorldEvent, type WorldEventType } from "@oddsville/shared";
 import { asc, desc, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "./client";
 import { events } from "./schema";
@@ -45,6 +45,12 @@ export async function recentConfirmed(db: Db, limit: number) {
     .orderBy(desc(events.position))
     .limit(limit);
   return rows.map(toStored);
+}
+
+/** The latest events of the given kinds, oldest first. */
+export async function recentEvents(db: Db, types: WorldEventType[], limit: number) {
+  const rows = await db.select().from(events).where(inArray(events.type, types)).orderBy(desc(events.position)).limit(limit);
+  return rows.reverse().map((row) => WorldEvent.parse(row.payload));
 }
 
 export async function hasEvents(db: Db): Promise<boolean> {

@@ -3,6 +3,8 @@ export type { Effect, Rejection } from "./context";
 export { ITEMS, RENT, WAGE } from "./economy";
 export * from "./external";
 export * from "./map";
+export { conditionKey, MAX_OPEN_MARKETS, type NewMarket } from "./markets";
+export { resolveCondition } from "./resolver";
 export * from "./rng";
 export * from "./scenario";
 export { activeStep } from "./rules";

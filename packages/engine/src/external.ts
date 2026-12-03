@@ -1,15 +1,36 @@
-/** Things that happen to the town from outside a tick, such as a visitor paying for an answer. */
+/** Things that happen to the town from outside a tick: a paid answer, a new market, a reveal. */
+import type { AnswerMode } from "@oddsville/shared";
 import { emit, type Context } from "./context";
+import { addMarket, type NewMarket } from "./markets";
 import { createRng } from "./rng";
 import { findResident, type World } from "./state";
 
-export function recordPaidAnswer(
-  world: World,
-  answer: { residentId: string; questionId: string; commitment: string },
-) {
+function apply(world: World, change: (ctx: Context) => void) {
   const draft = structuredClone(world);
-  if (!findResident(draft, answer.residentId)) throw new Error(`no resident ${answer.residentId}`);
   const ctx: Context = { world: draft, rng: createRng(draft.rng), events: [], effects: [], rejected: [] };
-  emit(ctx, { type: "paid_answer", ...answer });
+  change(ctx);
   return { world: draft, events: ctx.events };
 }
+
+export const recordPaidAnswer = (world: World, answer: { residentId: string; questionId: string; commitment: string }) =>
+  apply(world, (ctx) => {
+    if (!findResident(ctx.world, answer.residentId)) throw new Error(`no resident ${answer.residentId}`);
+    emit(ctx, { type: "paid_answer", ...answer });
+  });
+
+export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
+
+export type Reveal = {
+  questionId: string;
+  residentId: string;
+  mode: AnswerMode;
+  answer: string;
+  salt: string;
+  commitment: string;
+};
+
+/** The Reckoning: what was committed is now opened for anyone to check. */
+export const recordReveals = (world: World, reveals: Reveal[]) =>
+  apply(world, (ctx) => {
+    for (const reveal of reveals) emit(ctx, { type: "receipt_revealed", ...reveal });
+  });

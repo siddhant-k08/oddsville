@@ -70,6 +70,8 @@ export const receipts = pgTable(
     commitment: text("commitment").notNull(),
     asset: text("asset").notNull(),
     amount: text("amount").notNull(),
+    /** The game day the answer was given, which decides when it may be opened. */
+    askedDay: integer("asked_day").notNull().default(1),
     topicId: text("topic_id"),
     consensusTimestamp: text("consensus_timestamp"),
     sequenceNumber: integer("sequence_number"),
@@ -78,6 +80,7 @@ export const receipts = pgTable(
     /** False for our own demo payer, whose money is not revenue. */
     counted: boolean("counted").notNull().default(false),
     settledAt: instant("settled_at"),
+    revealedAt: instant("revealed_at"),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
   (table) => [index("receipts_resident_idx").on(table.residentId)],

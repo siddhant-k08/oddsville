@@ -1,0 +1,42 @@
+import type { World } from "@oddsville/engine";
+import type { WorldEvent, WorldEventType } from "@oddsville/shared";
+
+/** The kinds of public event worth printing. */
+export const NEWSWORTHY: WorldEventType[] = [
+  "resident_talked",
+  "relationship_changed",
+  "business_status_changed",
+  "market_opened",
+  "market_resolved",
+  "paid_answer",
+  "receipt_revealed",
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function newsLine(world: World, event: WorldEvent): string {
+  const nameOf = (id: string) => world.residents.find((r) => r.persona.id === id)?.persona.name ?? id;
+  const question = (id: string) => world.markets.find((m) => m.id === id)?.question ?? id;
+  const when = `Day ${event.day} ${pad(Math.floor(event.minute / 60))}:${pad(event.minute % 60)}`;
+  const what = (): string => {
+    switch (event.type) {
+      case "resident_talked":
+        return `${nameOf(event.residentId)} told ${nameOf(event.to)}: "${event.text}"`;
+      case "relationship_changed":
+        return `${nameOf(event.a)} and ${nameOf(event.b)} are now ${event.status}.`;
+      case "business_status_changed":
+        return `${nameOf(event.residentId)}'s business is now ${event.open ? "open" : "closed"}.`;
+      case "market_opened":
+        return `A market opened: ${event.market.question}`;
+      case "market_resolved":
+        return `A market resolved ${event.outcome}: ${question(event.marketId)}`;
+      case "paid_answer":
+        return `Someone paid ${nameOf(event.residentId)} to answer a question.`;
+      case "receipt_revealed":
+        return `A paid answer by ${nameOf(event.residentId)} was revealed as ${event.mode}: "${event.answer}"`;
+      default:
+        return event.type;
+    }
+  };
+  return `${when} ${what()}`;
+}

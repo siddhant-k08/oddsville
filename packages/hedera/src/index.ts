@@ -6,3 +6,4 @@ export * from "./pipeline";
 export * from "./receipt";
 export * from "./submit";
 export * from "./units";
+export * from "./verify";

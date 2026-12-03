@@ -64,7 +64,8 @@ const service = await startService({
   submit: hederaSubmit(client),
   topics,
   port: config.port,
-  tickMs: TICK_MS[config.mode],
+  tickMs: config.tickMs ?? TICK_MS[config.mode],
+  gazette: scenario,
   ...(ask ? { ask } : {}),
   log,
 });

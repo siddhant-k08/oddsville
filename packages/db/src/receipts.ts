@@ -1,4 +1,4 @@
-import { and, count, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "./client";
 import type { Consensus } from "./events";
 import { receipts } from "./schema";
@@ -6,7 +6,7 @@ import { receipts } from "./schema";
 export type Receipt = typeof receipts.$inferSelect;
 export type NewReceipt = Pick<
   Receipt,
-  "questionId" | "residentId" | "question" | "mode" | "answer" | "salt" | "commitment" | "asset" | "amount"
+  "questionId" | "residentId" | "question" | "mode" | "answer" | "salt" | "commitment" | "asset" | "amount" | "askedDay"
 >;
 export type Settlement = { payer: string; paymentTransaction: string; counted: boolean };
 
@@ -37,4 +37,19 @@ export async function settledCount(db: Db, residentId: string): Promise<number> 
     .from(receipts)
     .where(and(eq(receipts.residentId, residentId), isNotNull(receipts.settledAt)));
   return row?.total ?? 0;
+}
+
+/** Paid-for answers about these residents that have not been opened yet. */
+export async function unrevealedReceipts(db: Db, residentIds: string[]): Promise<Receipt[]> {
+  if (residentIds.length === 0) return [];
+  return db
+    .select()
+    .from(receipts)
+    .where(and(inArray(receipts.residentId, residentIds), isNotNull(receipts.settledAt), isNull(receipts.revealedAt)))
+    .orderBy(asc(receipts.createdAt));
+}
+
+export async function markRevealed(db: Db, questionIds: string[]): Promise<void> {
+  if (questionIds.length === 0) return;
+  await db.update(receipts).set({ revealedAt: new Date() }).where(inArray(receipts.questionId, questionIds));
 }

@@ -75,6 +75,11 @@ describe("the seeded lie", () => {
     expect(() => parseScenario(broken, config.personas)).toThrow();
   });
 
+  it("refuses an opening market on someone without a business", () => {
+    const openingMarket = { residentId: "dev", headline: "h", openingProbability: 0.5 };
+    expect(() => parseScenario({ ...scenario, openingMarket }, config.personas)).toThrow(/business/);
+  });
+
   it("refuses a broker who does not live here", () => {
     expect(() => parseScenario({ ...scenario, brokerId: "ghost" }, config.personas)).toThrow();
   });

@@ -51,7 +51,8 @@ export function createDesk(options: Options) {
     const salt = makeSalt();
     const commitment = commitmentOf({ questionId, mode: answer.mode, answer: answer.text, salt });
     // Saved first: a receipt on chain whose salt was lost could never be opened.
-    await insertReceipt(db, { questionId, residentId, question, mode: answer.mode, answer: answer.text, salt, commitment, asset, amount });
+    const askedDay = town.view().clock.day;
+    await insertReceipt(db, { questionId, residentId, question, mode: answer.mode, answer: answer.text, salt, commitment, asset, amount, askedDay });
 
     const sent = await answerWithin(
       RECEIPT_TIMEOUT_MS,

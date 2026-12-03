@@ -115,6 +115,12 @@ describe("world service", () => {
     expect(urls).toEqual(expect.arrayContaining([hashscanTopic("0.0.1"), hashscanTopic("0.0.2")]));
   });
 
+  it("answers at its bare address, where a monitor may be pointed", async () => {
+    const response = await get("/");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ name: "oddsville world", health: "/health", snapshot: "/snapshot" });
+  });
+
   it("answers unknown paths with 404", async () => {
     expect((await get("/nope")).status).toBe(404);
   });
