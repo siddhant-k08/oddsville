@@ -3,11 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addProofLink,
   backoffMs,
+  acquireLease,
   confirmEvents,
   enqueue,
   findReceipt,
   insertReceipt,
   receiptConfirmed,
+  releaseLease,
   settledCount,
   settleReceipt,
   hasEvents,
@@ -163,5 +165,23 @@ describe("receipts", () => {
     await settleReceipt(scratch.db, "q-2", { payer: "0.0.9", paymentTransaction: "tx", counted: false });
     expect(await settledCount(scratch.db, "dev")).toBe(1);
     expect(await settledCount(scratch.db, "mara")).toBe(0);
+  });
+});
+
+describe("leases", () => {
+  it("lets one holder at a time have the name", async () => {
+    expect(await acquireLease(scratch.db, "town", "a", 60_000)).toBe(true);
+    expect(await acquireLease(scratch.db, "town", "b", 60_000)).toBe(false);
+    expect(await acquireLease(scratch.db, "town", "a", 60_000)).toBe(true);
+  });
+
+  it("passes on when released or expired", async () => {
+    await acquireLease(scratch.db, "town", "a", 60_000);
+    await releaseLease(scratch.db, "town", "b");
+    expect(await acquireLease(scratch.db, "town", "b", 60_000)).toBe(false);
+    await releaseLease(scratch.db, "town", "a");
+    expect(await acquireLease(scratch.db, "town", "b", 1)).toBe(true);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(await acquireLease(scratch.db, "town", "c", 60_000)).toBe(true);
   });
 });

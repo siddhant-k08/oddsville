@@ -22,6 +22,13 @@
       "when": 1796321897861,
       "tag": "0002_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796323024922,
+      "tag": "0003_leases",
+      "breakpoints": true
     }
   ]
 }

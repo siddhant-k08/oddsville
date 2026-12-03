@@ -82,3 +82,10 @@ export const receipts = pgTable(
   },
   (table) => [index("receipts_resident_idx").on(table.residentId)],
 );
+
+/** Who is running something that must only run once, such as the town. */
+export const leases = pgTable("leases", {
+  name: text("name").primaryKey(),
+  holder: text("holder").notNull(),
+  expiresAt: instant("expires_at").notNull(),
+});

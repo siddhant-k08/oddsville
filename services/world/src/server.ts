@@ -8,6 +8,12 @@ import { WebSocket, WebSocketServer } from "ws";
 const PING_MS = 30_000;
 const MAX_BACKLOG = 1_000_000;
 
+/** Hosts end TLS at their proxy; links we hand out should still say https. */
+function asSeenByCaller(request: Request): Request {
+  if (request.headers.get("x-forwarded-proto") !== "https") return request;
+  return new Request(request.url.replace(/^http:/, "https:"), request);
+}
+
 type Options = {
   port: number;
   snapshot: () => Promise<Snapshot>;
@@ -37,7 +43,8 @@ export async function startServer({ port, snapshot, health, mount }: Options) {
   mount?.(app);
 
   const { server, boundPort } = await new Promise<{ server: Server; boundPort: number }>((done, fail) => {
-    const listening = serve({ fetch: app.fetch, port }, (info) =>
+    const handle = (request: Request, env: unknown) => app.fetch(asSeenByCaller(request), env as object);
+    const listening = serve({ fetch: handle, port }, (info) =>
       done({ server: listening as Server, boundPort: info.port }),
     );
     listening.on("error", fail);

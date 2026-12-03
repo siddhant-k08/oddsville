@@ -1,0 +1,55 @@
+# The world service on Render's free plan. Secrets are entered in the dashboard when the
+# Blueprint is first applied. Account and topic ids are public testnet values.
+services:
+  - type: web
+    name: oddsville-world
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npx --yes pnpm@12.21.0 install --frozen-lockfile --prod=false
+    # Node runs directly, so the stop signal reaches the town.
+    startCommand: node --import tsx services/world/src/main.ts
+    healthCheckPath: /health
+    envVars:
+      # Secrets
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: HEDERA_OPERATOR_KEY
+        sync: false
+      - key: DEMO_PAYER_KEY
+        sync: false
+      # Settings
+      - key: CLOCK_MODE
+        value: live
+      - key: LLM_ROUTINE_MODELS
+        value: gemma-4-26b-a4b-it,gemma-4-31b-it
+      - key: LLM_IMPORTANT_MODELS
+        value: gemini-3.5-flash-lite,gemini-3.1-flash-lite
+      - key: LLM_LIMITS
+        value: gemma-4-26b-a4b-it:30:16000:14400,gemma-4-31b-it:30:16000:14400,gemini-3.5-flash-lite:15:250000:500,gemini-3.1-flash-lite:15:250000:500,@cf/google/gemma-4-26b-a4b-it:300:100000:400
+      - key: CLOUDFLARE_MODEL
+        value: "@cf/google/gemma-4-26b-a4b-it"
+      - key: HEDERA_OPERATOR_ID
+        value: 0.0.11694814
+      - key: HCS_WORLD_TOPIC_ID
+        value: 0.0.11717322
+      - key: HCS_RECEIPTS_TOPIC_ID
+        value: 0.0.11717324
+      - key: X402_FACILITATOR_URL
+        value: https://api.testnet.blocky402.com
+      - key: X402_ASSET
+        value: 0.0.429274
+      - key: X402_PAY_TO
+        value: 0.0.11694814
+      - key: ASK_PRICE
+        value: "0.10"
+      - key: DEMO_PAYER_ID
+        value: 0.0.11717071
+      - key: DEMO_PAYER_RATE_PER_HOUR
+        value: "5"

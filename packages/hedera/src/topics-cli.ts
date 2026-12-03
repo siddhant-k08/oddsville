@@ -1,4 +1,7 @@
-/** Creates the world and receipts topics if .env does not have them yet. Safe to run again. */
+/**
+ * Creates the world and receipts topics if .env does not have them yet. Safe to run again.
+ * With --deploy it always makes a fresh pair for another environment and leaves .env alone.
+ */
 import { addProofLink, openDb } from "@oddsville/db";
 import { readFileSync, writeFileSync } from "node:fs";
 import { hederaConfig } from "./config";
@@ -14,6 +17,7 @@ if (!databaseUrl) throw new Error("DATABASE_URL is not set");
 const database = openDb(databaseUrl);
 await database.migrate();
 const client = hederaClient(operatorId, operatorKey);
+const forDeploy = process.argv.includes("--deploy");
 
 const wanted = [
   { name: "world", key: "HCS_WORLD_TOPIC_ID", memo: "oddsville-world" },
@@ -22,11 +26,11 @@ const wanted = [
 
 try {
   for (const { name, key, memo } of wanted) {
-    let topicId = topics[name];
+    let topicId = forDeploy ? undefined : topics[name];
     if (!topicId) {
       topicId = await createTopic(client, memo);
       // Written at once, so a later failure cannot lose a topic that was paid for.
-      writeFileSync(envFile, setEnvValue(readFileSync(envFile, "utf8"), key, topicId));
+      if (!forDeploy) writeFileSync(envFile, setEnvValue(readFileSync(envFile, "utf8"), key, topicId));
     }
     await addProofLink(database.db, { feature: "hcs_topic", network: NETWORK, ref: topicId, url: hashscanTopic(topicId) });
     console.log(`${memo}: ${topicId} ${hashscanTopic(topicId)}`);

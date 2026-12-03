@@ -1,6 +1,6 @@
-import { pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addProofLink, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
-import { createDrainer, type Submit, type TopicIds } from "@oddsville/hedera";
+import { createDrainer, hashscanTopic, NETWORK, type Submit, type TopicIds } from "@oddsville/hedera";
 import type { WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
@@ -50,6 +50,9 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 export async function startService(options: Options) {
   const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, ask, log } = options;
   const town = await openTown({ db, config, brain, log });
+  for (const topicId of [topics.world, topics.receipts]) {
+    await addProofLink(db, { feature: "hcs_topic", network: NETWORK, ref: topicId, url: hashscanTopic(topicId) });
+  }
   const drain = createDrainer({ db, submit, topics, onError: (m) => log(`hcs: ${m}`) });
 
   const startedAt = Date.now();

@@ -1,6 +1,7 @@
+import { listProofLinks } from "@oddsville/db";
 import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
 import { heroScenario } from "@oddsville/engine";
-import type { Submit } from "@oddsville/hedera";
+import { hashscanTopic, type Submit } from "@oddsville/hedera";
 import { ServerMessage, Snapshot } from "@oddsville/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
@@ -93,6 +94,25 @@ describe("world service", () => {
       body: JSON.stringify({ residentId: "dev", question: "Staying?" }),
     });
     expect(response.status).toBe(503);
+  });
+
+  it("answers the HEAD requests uptime monitors send", async () => {
+    const response = await fetch(`http://127.0.0.1:${service.port}/health`, { method: "HEAD" });
+    expect(response.status).toBe(200);
+  });
+
+  it("quotes its public https address when a proxy terminates TLS", async () => {
+    const response = await fetch(`http://127.0.0.1:${service.port}/residents/dev/ask`, {
+      method: "POST",
+      headers: { "x-forwarded-proto": "https" },
+    });
+    const required = JSON.parse(Buffer.from(response.headers.get("payment-required") ?? "", "base64").toString());
+    expect(required.resource.url).toMatch(/^https:/);
+  });
+
+  it("keeps a proof link for each of its topics", async () => {
+    const urls = (await listProofLinks(scratch.db)).map((l) => l.url);
+    expect(urls).toEqual(expect.arrayContaining([hashscanTopic("0.0.1"), hashscanTopic("0.0.2")]));
   });
 
   it("answers unknown paths with 404", async () => {
