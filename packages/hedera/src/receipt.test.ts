@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commitmentOf, makeSalt, receiptMessage, sha256 } from "./receipt";
 import { readBalances } from "./balances";
-import { fromBaseUnits, toBaseUnits } from "./units";
+import { assetDecimals, fromBaseUnits, toBaseUnits } from "./units";
 
 const parts = { questionId: "q-1", mode: "lie" as const, answer: "I am staying.", salt: "a".repeat(32) };
 
@@ -64,6 +64,11 @@ describe("fromBaseUnits", () => {
     ["0", "0.0.0", "0"],
   ])("shows %s of %s as %s", (units, asset, price) => {
     expect(fromBaseUnits(units, asset)).toBe(price);
+  });
+
+  it("knows each asset's decimals and refuses others", () => {
+    expect([assetDecimals("0.0.429274"), assetDecimals("0.0.0")]).toEqual([6, 8]);
+    expect(() => assetDecimals("0.0.1")).toThrow();
   });
 });
 

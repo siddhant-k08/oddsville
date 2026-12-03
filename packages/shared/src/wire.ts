@@ -30,7 +30,19 @@ export type TownView = z.infer<typeof TownView>;
 export const LogEntry = z.object({ consensusTimestamp: z.string(), url: z.url(), events: z.array(WorldEvent) });
 export type LogEntry = z.infer<typeof LogEntry>;
 
-export const Snapshot = TownView.extend({ log: z.array(LogEntry) });
+/** What the town offers visitors, so the page knows which buttons to show and what they cost. */
+export const About = z.object({
+  /** The base price of a question, in the asset's smallest units. */
+  ask: z
+    .object({ asset: z.string(), amount: z.string(), symbol: z.string(), decimals: z.number().int().min(0), demo: z.boolean() })
+    .nullable(),
+  /** The resident who sells information at a price of their own (see /broker). */
+  broker: ResidentId.nullable(),
+  ens: z.object({ parent: z.string() }).nullable(),
+});
+export type About = z.infer<typeof About>;
+
+export const Snapshot = TownView.extend({ log: z.array(LogEntry), about: About.optional() });
 export type Snapshot = z.infer<typeof Snapshot>;
 
 export const ServerMessage = z.discriminatedUnion("type", [

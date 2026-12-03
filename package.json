@@ -21,7 +21,9 @@
     "x402:ask": "tsx --env-file=.env services/world/src/ask-cli.ts",
     "verify:receipt": "tsx --env-file-if-exists=.env packages/hedera/src/verify-cli.ts",
     "ens:setup": "tsx --env-file=.env packages/ens/src/setup-cli.ts",
-    "ens:read": "tsx --env-file-if-exists=.env packages/ens/src/read-cli.ts"
+    "ens:read": "tsx --env-file-if-exists=.env packages/ens/src/read-cli.ts",
+    "web": "pnpm --filter @oddsville/web dev",
+    "web:build": "pnpm --filter @oddsville/web build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

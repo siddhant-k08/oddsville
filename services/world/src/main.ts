@@ -5,6 +5,8 @@ import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { askConfig } from "./ask/config";
 import { hederaPayer } from "./ask/demo";
 import { worldConfig } from "./config";
@@ -85,6 +87,10 @@ function records() {
 }
 const ens = records();
 
+// The built web app, when there is one, is served from the same address.
+const webDist = process.env.WEB_DIST || fileURLToPath(new URL("../../../apps/web/dist", import.meta.url));
+const web = existsSync(webDist) ? webDist : undefined;
+
 const service = await startService({
   db: database.db,
   config: town,
@@ -96,10 +102,12 @@ const service = await startService({
   gazette: scenario,
   ...(ask ? { ask } : {}),
   ...(ens ? { ens } : {}),
+  ...(web ? { web } : {}),
   log,
 });
 log(`world service on port ${service.port}, ${config.mode} clock, topics ${topics.world} and ${topics.receipts}`);
 log(ask ? `paid questions: ${ask.priceLabel} to ${ask.payTo}` : "paid questions are off: X402_PAY_TO is not set");
+log(web ? `web app from ${web}` : "no web app built: run pnpm web:build");
 log(ens ? `ens: ${ens.parent}, ${ens.writes ? "writing and reading records" : "reading records only"}` : "ens is off");
 log(ask?.broker ? `broker trading from ${ask.broker.accountId}, ledger ${topics.ledger}` : "no broker account is configured");
 

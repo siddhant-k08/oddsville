@@ -1,0 +1,209 @@
+import type { DemoAskReply, Market, PublicResident } from "@oddsville/shared";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { capitalise, honestyLabel, marketsAbout, overheard, percent, timeOf, type Talk } from "../lib/describe";
+import { placeName } from "../lib/map";
+import type { EnsResident } from "../lib/useTown";
+import { portraitOf } from "../town/world";
+import { ProofChip } from "./HederaLog";
+
+export type Asked = { question: string; reply: DemoAskReply };
+
+type Props = {
+  resident: PublicResident;
+  names: Record<string, string>;
+  markets: Market[];
+  talks: Talk[];
+  ens: EnsResident | undefined;
+  ensParent: string | null;
+  /** The price label, or null when this town takes no paid questions from the page. */
+  price: string | null;
+  asked: Asked | undefined;
+  onAsked: (asked: Asked) => void;
+  onClose: () => void;
+};
+
+const PROMPTS: Record<string, string> = {
+  dev: "Are you leaving for the city?",
+  mara: "Will the bakery open on time?",
+  juno: "What do you know about Dev?",
+  wren: "What will the Gazette print next?",
+  priya: "Is your brother keeping a secret?",
+  hollis: "Who is behind on rent?",
+};
+
+export function ResidentPanel(props: Props) {
+  const { resident, names, markets, talks, ens, ensParent, price, asked, onAsked, onClose } = props;
+  const about = marketsAbout(markets, resident.id);
+  const heard = overheard(talks, resident.id);
+  const ensName = ensParent ? `${resident.id}.${ensParent}` : null;
+  const record = (key: string) => ens?.records[`oddsville.${key}`];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <aside className="panel" aria-label={`${resident.name}'s profile`}>
+      <div className="panel-grip" aria-hidden="true" />
+      <header className="panel-head">
+        <img className="portrait" src={portraitOf(resident.id)} alt="" width={72} height={72} />
+        <div className="panel-who">
+          <h2>{resident.name}</h2>
+          <p className="panel-job">{resident.job}</p>
+          {ensName && (
+            <a className="panel-ens" href={ens?.profile ?? `https://sepolia.app.ens.domains/${ensName}`} target="_blank" rel="noreferrer">
+              {ensName}
+            </a>
+          )}
+        </div>
+        <button type="button" className="close" onClick={onClose} aria-label="Close">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 3.5l9 9m0-9l-9 9" />
+          </svg>
+        </button>
+      </header>
+
+      <dl className="stats">
+        <div>
+          <dt>Coins</dt>
+          <dd>{resident.money}</dd>
+        </div>
+        <div>
+          <dt>{ensName ? "Mood" : "Now at"}</dt>
+          <dd>{ensName ? capitalise(record("mood"), "Unknown") : placeName(resident.location)}</dd>
+        </div>
+        <div>
+          <dt>Honesty</dt>
+          <dd>{honestyLabel(record("honesty"))}</dd>
+        </div>
+      </dl>
+      <p className="panel-note">
+        At {placeName(resident.location)}.{ensName && " Mood and honesty are read live from ENS."}
+      </p>
+
+      <section className="panel-section">
+        <h3>Odds about {resident.name}</h3>
+        {about.length === 0 ? (
+          <p className="quiet">No market is about {resident.name} yet.</p>
+        ) : (
+          <ul className="odds-list">
+            {about.map((m) => {
+              const yes = m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : m.openingProbability;
+              return (
+                <li key={m.id}>
+                  <span>{m.question}</span>
+                  <strong className={yes >= 0.5 ? "up" : "down"}>{m.status === "resolved" ? m.outcome?.toUpperCase() : percent(yes)}</strong>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="panel-section">
+        <h3>Overheard</h3>
+        {heard.length === 0 ? (
+          <p className="quiet">Nothing overheard yet.</p>
+        ) : (
+          <ul className="heard">
+            {heard.map((t) => (
+              <li key={t.id}>
+                <span className="heard-meta">
+                  {names[t.from] ?? t.from} to {names[t.to] ?? t.to}, {timeOf(t.minute)}
+                </span>
+                <q>{t.text}</q>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <AskBox resident={resident} price={price} onAsked={onAsked} />
+      {asked && <AnswerCard asked={asked} />}
+    </aside>
+  );
+}
+
+function AskBox({ resident, price, onAsked }: { resident: PublicResident; price: string | null; onAsked: (asked: Asked) => void }) {
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const field = useId();
+  const hint = useId();
+
+  async function ask(e: FormEvent) {
+    e.preventDefault();
+    const text = question.trim();
+    if (!text) {
+      setError(`Write a question for ${resident.name} first.`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/demo/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ residentId: resident.id, question: text }),
+        signal: AbortSignal.timeout(170_000),
+      });
+      const body = (await response.json()) as DemoAskReply | { error?: string };
+      if (!response.ok || !("answer" in body)) {
+        setError("error" in body && body.error ? `${capitalise(body.error, "")}.` : "The question did not go through. Try again.");
+        return;
+      }
+      onAsked({ question: text, reply: body });
+      setQuestion("");
+    } catch {
+      setError("No answer within three minutes. Hedera may be slow; try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="ask" onSubmit={ask} aria-busy={busy}>
+      <h3>
+        <label htmlFor={field}>Ask {resident.name} a question</label>
+      </h3>
+      <textarea
+        id={field}
+        value={question}
+        maxLength={280}
+        rows={2}
+        placeholder={PROMPTS[resident.id] ?? "What have you heard today?"}
+        aria-describedby={hint}
+        aria-invalid={error ? true : undefined}
+        disabled={busy || !price}
+        onChange={(e) => setQuestion(e.target.value)}
+      />
+      {error && (
+        <p className="ask-error" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="ask-hint" id={hint}>
+        {resident.name} can tell the truth, lie or refuse. A fingerprint of the answer goes on Hedera before you read it, so a lie can be
+        proven later.{price ? " The town's demo wallet pays." : " Paid questions are closed on this town."}
+      </p>
+      <button type="submit" className="ask-button" disabled={busy || !price}>
+        {busy ? "Waiting for Hedera" : price ? `Ask ${resident.name} for ${price}` : "Asking is closed"}
+      </button>
+    </form>
+  );
+}
+
+function AnswerCard({ asked }: { asked: Asked }) {
+  return (
+    <section className="answer" aria-live="polite">
+      <p className="answer-question">You asked: {asked.question}</p>
+      <blockquote>{asked.reply.answer}</blockquote>
+      <div className="answer-proof">
+        <ProofChip href={asked.reply.receipt.url} label="Answer receipt" />
+        <ProofChip href={asked.reply.payment.url} label="Payment" />
+      </div>
+    </section>
+  );
+}

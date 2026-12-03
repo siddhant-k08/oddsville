@@ -1,6 +1,8 @@
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import type { ServerMessage, Snapshot } from "@oddsville/shared";
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import type { Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
@@ -20,10 +22,15 @@ type Options = {
   health: () => Promise<{ ok: boolean }>;
   /** Adds further routes, such as the paid ones. */
   mount?: (app: Hono) => void;
+  /** A folder with the built web app, served at the root. */
+  web?: string;
 };
 
+const YEAR = "public, max-age=31536000, immutable";
+const HOUR = "public, max-age=3600";
+
 /** HTTP for the snapshot and health, plus a websocket at /ws that pushes every change. */
-export async function startServer({ port, snapshot, health, mount }: Options) {
+export async function startServer({ port, snapshot, health, mount, web }: Options) {
   const app = new Hono();
   app.use(
     "*",
@@ -35,13 +42,24 @@ export async function startServer({ port, snapshot, health, mount }: Options) {
       exposeHeaders: ["payment-required", "payment-response"],
     }),
   );
-  app.get("/", (c) => c.json({ name: "oddsville world", health: "/health", snapshot: "/snapshot" }));
+  app.use("*", compress());
+  if (!web) app.get("/", (c) => c.json({ name: "oddsville world", health: "/health", snapshot: "/snapshot" }));
   app.get("/health", async (c) => {
     const report = await health();
     return c.json(report, report.ok ? 200 : 503);
   });
   app.get("/snapshot", async (c) => c.json(await snapshot()));
   mount?.(app);
+  if (web) {
+    app.use(
+      "/*",
+      serveStatic({
+        root: web,
+        // Built files carry a hash in their name, so they never change; the page itself does.
+        onFound: (path, c) => c.header("cache-control", /[\\/]assets[\\/]/.test(path) ? YEAR : path.endsWith(".html") ? "no-cache" : HOUR),
+      }),
+    );
+  }
 
   const { server, boundPort } = await new Promise<{ server: Server; boundPort: number }>((done, fail) => {
     const handle = (request: Request, env: unknown) => app.fetch(asSeenByCaller(request), env as object);

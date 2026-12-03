@@ -91,4 +91,12 @@ describe("record keeper", () => {
     expect(await keeper.readOdds()).toEqual({ "m-2": 0.35 });
     expect(keeper.odds()).toEqual({ "m-2": 0.35 });
   });
+
+  it("remembers every record it read, so a town that only reads can still show them", async () => {
+    const { keeper, ens } = setUp([facts("dev")]);
+    ens.chain.set("dev", { "oddsville.mood": "watched", "oddsville.honesty": "unproven" });
+    expect(keeper.records("dev")).toEqual({});
+    await keeper.readOdds();
+    expect(keeper.records("dev")).toEqual({ "oddsville.mood": "watched", "oddsville.honesty": "unproven" });
+  });
 });

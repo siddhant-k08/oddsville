@@ -83,6 +83,11 @@ describe("world service", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
     const snapshot = Snapshot.parse(await response.json());
     expect(snapshot.residents).toHaveLength(6);
+    expect(snapshot.about).toEqual({
+      ask: { asset: "0.0.429274", amount: "100000", symbol: "USDC", decimals: 6, demo: true },
+      broker: null,
+      ens: { parent: "oddsville.eth" },
+    });
   });
 
   it("reports health with the counts that matter for a long run", async () => {

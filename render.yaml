@@ -7,7 +7,8 @@ services:
     plan: free
     # A US region: Google refused Gemini API calls from the Singapore servers.
     region: oregon
-    buildCommand: npx --yes pnpm@12.21.0 install --frozen-lockfile --prod=false
+    # Installs everything, then builds the web app, which this service also serves.
+    buildCommand: npx --yes pnpm@12.21.0 install --frozen-lockfile --prod=false && npx --yes pnpm@12.21.0 web:build
     # Node runs directly, so the stop signal reaches the town.
     startCommand: node --import tsx services/world/src/main.ts
     healthCheckPath: /health

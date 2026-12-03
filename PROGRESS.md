@@ -15,7 +15,7 @@
 - [x] R10 Markets and the Reckoning
 - [x] R11 Information broker
 - [x] R12 ENS
-- [ ] R13 Web town (checkpoint)
+- [x] R13 Web town (checkpoint: awaiting user review)
 
 ## Day 3: Uniswap, ship
 - [ ] R14 Uniswap v4 pool and hook

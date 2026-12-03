@@ -61,12 +61,14 @@ export function createKeeper({ store, facts, perHour, now = Date.now, onWrite, l
         }
       }
     },
-    /** Reads every resident's odds from ENS. Residents think with these. */
+    /** Reads every resident's records from ENS, keeping them all. Residents think with the odds. */
     async readOdds() {
       const found: Record<string, number> = {};
       for (const { residentId } of await facts()) {
         try {
-          Object.assign(found, readOddsRecord((await store.read(residentId))[ODDS]));
+          const records = await store.read(residentId);
+          known.set(residentId, records);
+          Object.assign(found, readOddsRecord(records[ODDS]));
         } catch (error) {
           log(`ens: could not read ${residentId}: ${describeError(error)}`);
         }

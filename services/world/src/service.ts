@@ -1,8 +1,17 @@
 import { addProofLink, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type RecordStore } from "@oddsville/ens";
-import { createDrainer, hashscanTopic, NETWORK, type Balances, type Submit, type TopicIds } from "@oddsville/hedera";
-import type { WorldEvent } from "@oddsville/shared";
+import {
+  assetDecimals,
+  assetName,
+  createDrainer,
+  hashscanTopic,
+  NETWORK,
+  type Balances,
+  type Submit,
+  type TopicIds,
+} from "@oddsville/hedera";
+import type { About, WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay } from "./ask/demo";
@@ -51,6 +60,8 @@ type Options = {
   ens?: { store: RecordStore; parent: string; writes: boolean; perHour: number; everyMs?: number };
   /** Paid questions. Left out, the town runs without them. */
   ask?: AskOptions;
+  /** The built web app, served from the same address. */
+  web?: string;
   log: (message: string) => void;
 };
 
@@ -58,7 +69,7 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, log } = options;
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
   let keeper: Keeper | undefined;
@@ -101,6 +112,14 @@ export async function startService(options: Options) {
     ? createBroker({ db, town, scenario: ask.scenario, asset: ask.asset, basePrice: ask.amount, ownAccounts: ask.ownAccounts, log, ...ask.broker })
     : undefined;
 
+  const about: About = {
+    ask: ask
+      ? { asset: ask.asset, amount: ask.amount, symbol: assetName(ask.asset), decimals: assetDecimals(ask.asset), demo: ask.demo !== undefined }
+      : null,
+    broker: broker && ask ? ask.scenario.brokerId : null,
+    ens: ens ? { parent: ens.parent } : null,
+  };
+
   function mountPaid(app: Hono, options: AskOptions) {
     const { demo, facilitator, payTo, asset, amount, scenario, ownAccounts } = options;
     const desk = createDesk({
@@ -138,7 +157,8 @@ export async function startService(options: Options) {
   const server: Awaited<ReturnType<typeof startServer>> = await startServer({
     port,
     health,
-    snapshot: async () => ({ ...view(), log: await readLog() }),
+    snapshot: async () => ({ ...view(), log: await readLog(), about }),
+    ...(web ? { web } : {}),
     mount: (app: Hono) => {
       if (ask) mountPaid(app, ask);
       if (ens) mountEns(app, ens);

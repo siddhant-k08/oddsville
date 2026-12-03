@@ -24,4 +24,10 @@ export function fromBaseUnits(units: string, asset: string): string {
   return `${digits.slice(0, -decimals)}${fraction ? `.${fraction}` : ""}`;
 }
 
-export const assetName = (asset: string): string => (asset === HBAR_ASSET ? "HBAR" : "USDC");
+export function assetDecimals(asset: string): number {
+  const decimals = DECIMALS[asset];
+  if (decimals === undefined) throw new Error(`unknown payment asset ${asset}`);
+  return decimals;
+}
+
+export const assetName =(asset: string): string => (asset === HBAR_ASSET ? "HBAR" : "USDC");
