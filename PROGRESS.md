@@ -6,7 +6,7 @@
 - [x] R3 Engine
 - [x] R4 Personas and seeded scenario
 - [x] R5 Agents
-- [ ] R6 Database and HCS
+- [x] R6 Database and HCS
 - [ ] R7 World service
 - [ ] R8 Paid questions over x402
 - [ ] R9 Deploy skeleton (checkpoint)

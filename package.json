@@ -12,7 +12,10 @@
     "test": "vitest run",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
-    "llm:smoke": "tsx --env-file=.env packages/agents/src/smoke.ts"
+    "llm:smoke": "tsx --env-file=.env packages/agents/src/smoke.ts",
+    "db:migrate": "tsx --env-file=.env packages/db/src/migrate-cli.ts",
+    "hcs:topics": "tsx --env-file=.env packages/hedera/src/topics-cli.ts",
+    "hcs:smoke": "tsx --env-file=.env packages/hedera/src/smoke-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

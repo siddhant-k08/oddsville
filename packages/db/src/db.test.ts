@@ -1,0 +1,104 @@
+import type { WorldEvent } from "@oddsville/shared";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  addProofLink,
+  backoffMs,
+  confirmEvents,
+  enqueue,
+  insertEvents,
+  listProofLinks,
+  markDone,
+  markFailed,
+  oldestPending,
+  pendingCount,
+  readEvents,
+} from "./index";
+import { createScratchDb, type ScratchDb } from "./testing";
+
+let scratch: ScratchDb;
+beforeAll(async () => {
+  scratch = await createScratchDb();
+});
+afterAll(async () => {
+  await scratch.drop();
+});
+beforeEach(async () => {
+  await scratch.reset();
+});
+
+const event = (id: string, tick = 1): WorldEvent => ({
+  id,
+  tick,
+  day: 1,
+  minute: 370,
+  type: "rent_paid",
+  residentId: "mara",
+  amount: 20,
+});
+const job = (body: string) => ({ topic: "world" as const, body, eventIds: [], feature: "world_events" });
+
+describe("events", () => {
+  it("stores events and reads them back in the order they happened", async () => {
+    await insertEvents(scratch.db, [event("e-2", 1), event("e-10", 2)]);
+    const stored = await readEvents(scratch.db);
+    expect(stored.map((s) => s.event.id)).toEqual(["e-2", "e-10"]);
+    expect(stored[0]).toMatchObject({ event: event("e-2", 1), consensusTimestamp: null, sequenceNumber: null });
+  });
+
+  it("refuses a second event with the same id", async () => {
+    await insertEvents(scratch.db, [event("e-1")]);
+    await expect(insertEvents(scratch.db, [event("e-1")])).rejects.toThrow();
+  });
+
+  it("writes back where and when consensus happened", async () => {
+    await insertEvents(scratch.db, [event("e-1"), event("e-2")]);
+    await confirmEvents(scratch.db, ["e-1"], { topicId: "0.0.5", consensusTimestamp: "1.000000002", sequenceNumber: 7 });
+    const [first, second] = await readEvents(scratch.db);
+    expect(first).toMatchObject({ topicId: "0.0.5", consensusTimestamp: "1.000000002", sequenceNumber: 7 });
+    expect(second?.consensusTimestamp).toBeNull();
+  });
+
+  it("accepts an empty batch", async () => {
+    await insertEvents(scratch.db, []);
+    expect(await readEvents(scratch.db)).toEqual([]);
+  });
+});
+
+async function head() {
+  const found = await oldestPending(scratch.db);
+  if (!found) throw new Error("the queue is empty");
+  return found;
+}
+
+describe("outbound queue", () => {
+  it("hands out the oldest unfinished job", async () => {
+    await enqueue(scratch.db, [job("a"), job("b")]);
+    const first = await head();
+    expect(first).toMatchObject({ body: "a", attempts: 0 });
+    await markDone(scratch.db, first.id, "tx-1");
+    expect(await oldestPending(scratch.db)).toMatchObject({ body: "b" });
+    expect(await pendingCount(scratch.db)).toBe(1);
+  });
+
+  it("keeps a failed job at the head and says when to try again", async () => {
+    await enqueue(scratch.db, [job("a"), job("b")]);
+    await markFailed(scratch.db, await head(), "boom", 1000);
+    const again = await oldestPending(scratch.db);
+    expect(again).toMatchObject({ body: "a", attempts: 1, lastError: "boom" });
+    expect(again?.nextAttemptAt.getTime()).toBe(1000 + backoffMs(1));
+  });
+
+  it("backs off further each time, up to a minute", () => {
+    expect([1, 2, 3].map(backoffMs)).toEqual([1000, 2000, 4000]);
+    expect(backoffMs(40)).toBe(60_000);
+  });
+});
+
+describe("proof links", () => {
+  it("keeps one row per link", async () => {
+    const link = { feature: "market_opened", network: "hedera-testnet", ref: "1.2", url: "https://example.test/1.2" };
+    await addProofLink(scratch.db, link);
+    await addProofLink(scratch.db, link);
+    expect(await listProofLinks(scratch.db)).toMatchObject([link]);
+  });
+});
