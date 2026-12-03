@@ -15,4 +15,13 @@ export function toBaseUnits(price: string, asset: string): string {
   return units.toString();
 }
 
+/** The reverse: smallest units as a readable amount. */
+export function fromBaseUnits(units: string, asset: string): string {
+  const decimals = DECIMALS[asset];
+  if (decimals === undefined) throw new Error(`unknown payment asset ${asset}`);
+  const digits = units.padStart(decimals + 1, "0");
+  const fraction = digits.slice(-decimals).replace(/0+$/, "");
+  return `${digits.slice(0, -decimals)}${fraction ? `.${fraction}` : ""}`;
+}
+
 export const assetName = (asset: string): string => (asset === HBAR_ASSET ? "HBAR" : "USDC");

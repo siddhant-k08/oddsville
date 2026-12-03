@@ -43,6 +43,13 @@
       "when": 1796324723892,
       "tag": "0005_asked_day",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796327917004,
+      "tag": "0006_ledger",
+      "breakpoints": true
     }
   ]
 }

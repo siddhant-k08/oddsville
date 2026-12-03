@@ -1,12 +1,13 @@
 import { llmFromEnv } from "@oddsville/agents";
 import { openDb } from "@oddsville/db";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
-import { hederaClient, hederaConfig, hederaSubmit, requireTopics } from "@oddsville/hedera";
+import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
 import { askConfig } from "./ask/config";
 import { hederaPayer } from "./ask/demo";
 import { worldConfig } from "./config";
+import { maxPrice } from "./broker/pricing";
 import { becomeLeader } from "./lease";
 import { startService, type AskOptions } from "./service";
 
@@ -36,23 +37,38 @@ const client = hederaClient(hedera.operatorId, hedera.operatorKey);
 
 const { scenario, config: town } = heroScenario(config.seed);
 
+const mirror = process.env.HEDERA_MIRROR_URL || "https://testnet.mirrornode.hedera.com";
+const loopback = `http://127.0.0.1:${config.port}`;
+const clients = [client];
+
 function paidQuestions(): AskOptions | undefined {
   const settings = askConfig(process.env);
   if (!settings) return undefined;
-  const { facilitatorUrl, demo, ...price } = settings;
-  const loopback = `http://127.0.0.1:${config.port}`;
+  const { facilitatorUrl, demo, broker, ...price } = settings;
+  const payer = (accountId: string, privateKey: string, maxAmount: string) =>
+    hederaPayer({ accountId, privateKey, baseUrl: loopback, asset: price.asset, maxAmount });
+
+  function trader({ id, key }: { id: string; key: string }) {
+    const own = hederaClient(id, key);
+    clients.push(own);
+    return {
+      accountId: id,
+      // It pays its own fees; the topic still needs the town's key to accept the message.
+      submit: hederaSubmit(own, hedera.operatorKey),
+      // It buys at the town's price, never more.
+      pay: payer(id, key, price.amount),
+      balances: () => readBalances(mirror, id, price.asset),
+    };
+  }
+
+  // The demo account may also pay the broker's dearest price.
+  const demoLimit = broker ? maxPrice(BigInt(price.amount)).toString() : price.amount;
   return {
     ...price,
     scenario,
     facilitator: new HTTPFacilitatorClient({ url: facilitatorUrl }),
-    ...(demo
-      ? {
-          demo: {
-            pay: hederaPayer({ accountId: demo.id, privateKey: demo.key, baseUrl: loopback, asset: price.asset, maxAmount: price.amount }),
-            perHour: demo.perHour,
-          },
-        }
-      : {}),
+    ...(demo ? { demo: { pay: payer(demo.id, demo.key, demoLimit), perHour: demo.perHour } } : {}),
+    ...(broker ? { broker: trader(broker) } : {}),
   };
 }
 const ask = paidQuestions();
@@ -71,6 +87,7 @@ const service = await startService({
 });
 log(`world service on port ${service.port}, ${config.mode} clock, topics ${topics.world} and ${topics.receipts}`);
 log(ask ? `paid questions: ${ask.priceLabel} to ${ask.payTo}` : "paid questions are off: X402_PAY_TO is not set");
+log(ask?.broker ? `broker trading from ${ask.broker.accountId}, ledger ${topics.ledger}` : "no broker account is configured");
 
 async function stop(signal: string) {
   if (stopping) return;
@@ -78,7 +95,7 @@ async function stop(signal: string) {
   log(`${signal}: stopping`);
   await service.stop();
   await lease.release();
-  client.close();
+  for (const open of clients) open.close();
   await database.close();
   process.exit(0);
 }

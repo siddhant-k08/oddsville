@@ -213,6 +213,9 @@ export async function openTown({ db, config, brain, gazette, onNews, log = () =>
         await commit(result.world, remember(heard, answer.residentId, result.world.clock, note), result.events);
         return result.events;
       }),
+    /** Something one resident learned off the record. */
+    remember: (residentId: string, note: string) =>
+      exclusive(() => commit(world, remember(minds, residentId, world.clock, note), [])),
     /** Resolves once no model call is in flight. */
     idle: async () => {
       await Promise.all([thinking, printing]);

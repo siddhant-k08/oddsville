@@ -57,3 +57,28 @@ export type AskReply = z.infer<typeof AskReply>;
 export const DemoAskRequest = AskRequest.extend({ residentId: ResidentId });
 export const DemoAskReply = AskReply.extend({ payment: z.object({ transaction: z.string(), url: z.url() }) });
 export type DemoAskReply = z.infer<typeof DemoAskReply>;
+
+/** One movement in an agent's books, as published and as served. Amounts are in smallest units. */
+export const LedgerEntry = z.object({
+  kind: z.enum(["revenue", "cost"]),
+  item: z.enum(["answer_sale", "receipt_fee", "tip"]),
+  asset: z.string(),
+  amount: z.string(),
+  counterparty: z.string(),
+  ref: z.string(),
+  /** True only for money from someone who is not us. */
+  counted: z.boolean(),
+});
+export type LedgerEntry = z.infer<typeof LedgerEntry>;
+
+export const BrokerView = z.object({
+  resident: ResidentId,
+  account: z.string(),
+  accountUrl: z.url(),
+  quiet: z.boolean(),
+  price: z.object({ asset: z.string(), amount: z.string() }),
+  balances: z.object({ tinybars: z.string(), funds: z.string() }).nullable(),
+  totals: z.object({ revenue: z.string(), outsideRevenue: z.string(), tips: z.string(), receiptFeesTinybars: z.string() }),
+  entries: z.array(LedgerEntry.extend({ at: z.string(), url: z.url() })),
+});
+export type BrokerView = z.infer<typeof BrokerView>;

@@ -1,6 +1,6 @@
 import { addProofLink, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
-import { createDrainer, hashscanTopic, NETWORK, type Submit, type TopicIds } from "@oddsville/hedera";
+import { createDrainer, hashscanTopic, NETWORK, type Balances, type Submit, type TopicIds } from "@oddsville/hedera";
 import type { WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
@@ -8,6 +8,7 @@ import { demoRoutes, type Pay } from "./ask/demo";
 import { createDesk } from "./ask/desk";
 import { createRateLimit } from "./ask/limit";
 import { askRoutes } from "./ask/routes";
+import { createBroker } from "./broker/broker";
 import { createLoop } from "./loop";
 import { startServer } from "./server";
 import { openTown, type Brain } from "./town";
@@ -15,6 +16,7 @@ import { groupLog } from "./view";
 
 const LOG_ROWS = 100;
 const GRACE_MS = 2000;
+const BROKER_MS = 30_000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Most demo questions paid in an hour, whoever asks. */
 const DEMO_OVERALL = 60;
@@ -28,6 +30,8 @@ export type AskOptions = {
   priceLabel: string;
   ownAccounts: string[];
   demo?: { pay: Pay; perHour: number };
+  /** Gives the scenario's broker an account and books of their own. */
+  broker?: { accountId: string; submit: Submit; pay: Pay; balances: () => Promise<Balances> };
 };
 
 type Options = {
@@ -54,7 +58,7 @@ export async function startService(options: Options) {
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
   const town = await openTown({ db, config, brain, log, onNews: publish, ...(gazette ? { gazette } : {}) });
-  for (const topicId of [topics.world, topics.receipts]) {
+  for (const topicId of [topics.world, topics.receipts, ...(topics.ledger ? [topics.ledger] : [])]) {
     await addProofLink(db, { feature: "hcs_topic", network: NETWORK, ref: topicId, url: hashscanTopic(topicId) });
   }
   const drain = createDrainer({ db, submit, topics, onError: (m) => log(`hcs: ${m}`) });
@@ -78,10 +82,25 @@ export async function startService(options: Options) {
     };
   }
 
+  const broker = ask?.broker
+    ? createBroker({ db, town, scenario: ask.scenario, asset: ask.asset, basePrice: ask.amount, ownAccounts: ask.ownAccounts, log, ...ask.broker })
+    : undefined;
+
   function mountPaid(app: Hono, options: AskOptions) {
-    const { demo, facilitator, payTo, asset, amount } = options;
-    const desk = createDesk({ db, town, submit, receiptsTopic: topics.receipts, log, ...options });
+    const { demo, facilitator, payTo, asset, amount, scenario, ownAccounts } = options;
+    const desk = createDesk({
+      db,
+      town,
+      scenario,
+      submit,
+      receiptsTopic: topics.receipts,
+      asset,
+      ownAccounts,
+      log,
+      ...(broker ? { broker } : {}),
+    });
     app.route("/", askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded: publish, log }));
+    if (broker) app.get("/broker", async (c) => c.json(await broker.view()));
     if (demo) {
       const allow = createRateLimit({ perVisitor: demo.perHour, overall: DEMO_OVERALL, windowMs: HOUR_MS });
       app.route("/", demoRoutes({ has: town.has, pay: demo.pay, allow, log }));
@@ -94,6 +113,10 @@ export async function startService(options: Options) {
     snapshot: async () => ({ ...view(), log: await readLog() }),
     ...(ask ? { mount: (app: Hono) => mountPaid(app, ask) } : {}),
   });
+
+  const trader = broker
+    ? createLoop({ run: broker.buyTip, delayMs: () => BROKER_MS, onError: (e) => log(`broker: ${describeError(e)}`) })
+    : undefined;
 
   const ticker = createLoop({
     delayMs: interval,
@@ -127,7 +150,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

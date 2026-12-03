@@ -5,6 +5,7 @@ import { decodePaymentResponseHeader } from "@x402/core/http";
 import { z } from "zod";
 import { askConfig } from "./ask/config";
 import { hederaPayer } from "./ask/demo";
+import { maxPrice } from "./broker/pricing";
 
 const env = z
   .object({ DEMO_PAYER_ID: z.string().min(1), DEMO_PAYER_KEY: z.string().min(1), PUBLIC_BASE_URL: z.url() })
@@ -19,7 +20,7 @@ const pay = hederaPayer({
   privateKey: env.DEMO_PAYER_KEY,
   baseUrl: env.PUBLIC_BASE_URL,
   asset: settings.asset,
-  maxAmount: settings.amount,
+  maxAmount: maxPrice(BigInt(settings.amount)).toString(),
 });
 const response = await pay(residentId, question);
 const header = response.headers.get("payment-response");

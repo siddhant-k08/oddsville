@@ -22,7 +22,9 @@ import {
   markFailed,
   oldestPending,
   pendingCount,
+  insertLedger,
   markRevealed,
+  readLedger,
   readEvents,
   recentEvents,
   unrevealedReceipts,
@@ -227,5 +229,26 @@ describe("recent events", () => {
       event("e-4"),
     ]);
     expect((await recentEvents(scratch.db, ["rent_paid"], 2)).map((e) => e.id)).toEqual(["e-3", "e-4"]);
+  });
+});
+
+describe("ledger", () => {
+  const entry = {
+    agent: "juno",
+    kind: "revenue" as const,
+    item: "answer_sale" as const,
+    asset: "0.0.429274",
+    amount: "150000",
+    counterparty: "0.0.9",
+    ref: "tx-1",
+    counted: true,
+  };
+
+  it("keeps each movement once, in order", async () => {
+    expect(await insertLedger(scratch.db, entry)).toBe(true);
+    expect(await insertLedger(scratch.db, entry)).toBe(false);
+    expect(await insertLedger(scratch.db, { ...entry, kind: "cost", item: "receipt_fee", ref: "tx-2" })).toBe(true);
+    expect(await insertLedger(scratch.db, { ...entry, agent: "other", ref: "tx-3" })).toBe(true);
+    expect((await readLedger(scratch.db, "juno")).map((e) => e.ref)).toEqual(["tx-1", "tx-2"]);
   });
 });

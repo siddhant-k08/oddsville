@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commitmentOf, makeSalt, receiptMessage, sha256 } from "./receipt";
-import { toBaseUnits } from "./units";
+import { readBalances } from "./balances";
+import { fromBaseUnits, toBaseUnits } from "./units";
 
 const parts = { questionId: "q-1", mode: "lie" as const, answer: "I am staying.", salt: "a".repeat(32) };
 
@@ -51,5 +52,35 @@ describe("toBaseUnits", () => {
     ["1", "0.0.12345"],
   ])("refuses %s of %s", (price, asset) => {
     expect(() => toBaseUnits(price, asset)).toThrow();
+  });
+});
+
+describe("fromBaseUnits", () => {
+  it.each([
+    ["150000", "0.0.429274", "0.15"],
+    ["1000000", "0.0.429274", "1"],
+    ["1", "0.0.429274", "0.000001"],
+    ["10000000", "0.0.0", "0.1"],
+    ["0", "0.0.0", "0"],
+  ])("shows %s of %s as %s", (units, asset, price) => {
+    expect(fromBaseUnits(units, asset)).toBe(price);
+  });
+});
+
+describe("readBalances", () => {
+  const body = { balance: { balance: 470000000, tokens: [{ token_id: "0.0.429274", balance: 19700000 }] } };
+  const mirror = (reply: unknown, status = 200) => async () => new Response(JSON.stringify(reply), { status });
+
+  it("reads HBAR and the payment asset from the mirror node", async () => {
+    expect(await readBalances("https://m", "0.0.5", "0.0.429274", mirror(body))).toEqual({ tinybars: 470000000n, funds: 19700000n });
+    expect(await readBalances("https://m", "0.0.5", "0.0.0", mirror(body))).toEqual({ tinybars: 470000000n, funds: 470000000n });
+  });
+
+  it("counts a token the account has never held as nothing", async () => {
+    expect(await readBalances("https://m", "0.0.5", "0.0.1", mirror(body))).toMatchObject({ funds: 0n });
+  });
+
+  it("fails loudly when the mirror node does", async () => {
+    await expect(readBalances("https://m", "0.0.5", "0.0.0", mirror({}, 500))).rejects.toThrow(/500/);
   });
 });

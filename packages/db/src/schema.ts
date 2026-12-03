@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -26,7 +26,7 @@ export const outboundQueue = pgTable(
   "outbound_queue",
   {
     id: serial("id").primaryKey(),
-    topic: text("topic", { enum: ["world", "receipts"] }).notNull(),
+    topic: text("topic", { enum: ["world", "receipts", "ledger"] }).notNull(),
     body: text("body").notNull(),
     eventIds: jsonb("event_ids").$type<string[]>().notNull(),
     feature: text("feature").notNull(),
@@ -92,3 +92,23 @@ export const leases = pgTable("leases", {
   holder: text("holder").notNull(),
   expiresAt: instant("expires_at").notNull(),
 });
+
+/** Every movement in an agent's own accounts: what it earned and what that cost. */
+export const ledger = pgTable(
+  "ledger",
+  {
+    id: serial("id").primaryKey(),
+    agent: text("agent").notNull(),
+    kind: text("kind", { enum: ["revenue", "cost"] }).notNull(),
+    item: text("item", { enum: ["answer_sale", "receipt_fee", "tip"] }).notNull(),
+    asset: text("asset").notNull(),
+    amount: text("amount").notNull(),
+    counterparty: text("counterparty").notNull(),
+    /** The Hedera transaction that moved it. */
+    ref: text("ref").notNull(),
+    /** True only for money from someone who is not us. */
+    counted: boolean("counted").notNull().default(false),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("ledger_movement_idx").on(table.item, table.ref)],
+);

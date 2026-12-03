@@ -6,7 +6,13 @@ import {
   TopicMessageSubmitTransaction,
 } from "@hiero-ledger/sdk";
 
-export type Submitted = { transactionId: string; consensusTimestamp: string; sequenceNumber: number };
+export type Submitted = {
+  transactionId: string;
+  consensusTimestamp: string;
+  sequenceNumber: number;
+  /** What the sender paid, in tinybars. */
+  fee?: string;
+};
 /** Sends one message to a topic and returns once Hedera has agreed on it. */
 export type Submit = (topicId: string, body: string) => Promise<Submitted>;
 
@@ -19,9 +25,16 @@ export function hederaClient(operatorId: string, operatorKey: string): Client {
   return client;
 }
 
-export function hederaSubmit(client: Client): Submit {
+/**
+ * Sends messages paid for by the client's account. An agent writing to the town's topics with its
+ * own money also needs the topic's submit key.
+ */
+export function hederaSubmit(client: Client, topicKey?: string): Submit {
+  const signer = topicKey ? PrivateKey.fromStringECDSA(topicKey) : undefined;
   return async (topicId, body) => {
-    const response = await new TopicMessageSubmitTransaction().setTopicId(topicId).setMessage(body).execute(client);
+    const message = new TopicMessageSubmitTransaction().setTopicId(topicId).setMessage(body);
+    const ready = signer ? await message.freezeWith(client).sign(signer) : message;
+    const response = await ready.execute(client);
     const record = await response.getRecord(client);
     const sequence = record.receipt.topicSequenceNumber;
     if (!sequence) throw new Error("Hedera returned no sequence number");
@@ -29,6 +42,7 @@ export function hederaSubmit(client: Client): Submit {
       transactionId: response.transactionId.toString(),
       consensusTimestamp: record.consensusTimestamp.toString(),
       sequenceNumber: sequence.toNumber(),
+      fee: record.transactionFee.toTinybars().toString(),
     };
   };
 }

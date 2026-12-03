@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fakeBrain } from "../testing/fake";
 import { fakeFacilitator, PAYER, payAndAsk, SETTLEMENT } from "../testing/x402";
 import { openTown } from "../town";
-import { createDesk } from "./desk";
+import { createDesk, type DeskBroker } from "./desk";
 import { askRoutes } from "./routes";
 
 let scratch: ScratchDb;
@@ -25,9 +25,9 @@ const { config, scenario } = heroScenario();
 const RECEIPTS = "0.0.200";
 const price = { asset: "0.0.429274", amount: "100000", priceLabel: "0.10 USDC" };
 
-type SetUp = { model?: () => Promise<void>; ownAccounts?: string[]; facilitatorDown?: boolean };
+type SetUp = { model?: () => Promise<void>; ownAccounts?: string[]; facilitatorDown?: boolean; broker?: Partial<DeskBroker> };
 
-async function setUp({ model, ownAccounts = [], facilitatorDown = false }: SetUp = {}) {
+async function setUp({ model, ownAccounts = [], facilitatorDown = false, broker }: SetUp = {}) {
   const log: string[] = [];
   const sent: { topicId: string; body: string }[] = [];
   const hedera = { down: false, modelDown: false };
@@ -46,7 +46,20 @@ async function setUp({ model, ownAccounts = [], facilitatorDown = false }: SetUp
   const town = await openTown({ db: scratch.db, config, brain: fake.brain });
   const facilitator = fakeFacilitator(log, facilitatorDown);
   const recorded: string[] = [];
-  const desk = createDesk({ db: scratch.db, town, scenario, submit, receiptsTopic: RECEIPTS, ownAccounts, ...price });
+  const sales: { transaction: string; amount: string }[] = [];
+  const brokerFees: string[] = [];
+  const juno: DeskBroker = {
+    residentId: "juno",
+    accountId: "0.0.700",
+    quote: async () => ({ quiet: false, amount: "150000" }),
+    submit: async (topicId, body) => {
+      brokerFees.push(body);
+      return submit(topicId, body);
+    },
+    sold: async ({ transaction }, amount) => void sales.push({ transaction, amount }),
+    ...broker,
+  };
+  const desk = createDesk({ db: scratch.db, town, scenario, submit, receiptsTopic: RECEIPTS, ownAccounts, broker: juno, ...price });
   const app = askRoutes({
     desk,
     town,
@@ -55,7 +68,7 @@ async function setUp({ model, ownAccounts = [], facilitatorDown = false }: SetUp
     ...price,
     onRecorded: (events) => recorded.push(...events.map((e) => e.type)),
   });
-  return { app, town, facilitator, hedera, log, sent, recorded, fake };
+  return { app, town, facilitator, hedera, log, sent, recorded, fake, sales, brokerFees };
 }
 
 const question = { question: "Are you staying at the bakery?" };
@@ -69,6 +82,39 @@ describe("paid questions", () => {
     const required = JSON.parse(Buffer.from(response.headers.get("payment-required") ?? "", "base64").toString());
     expect(required.accepts[0]).toMatchObject({ scheme: "exact", network: "hedera:testnet", asset: price.asset, amount: price.amount, payTo: "0.0.100" });
     expect(fake.provider.requests).toHaveLength(0);
+  });
+
+  const quoted = async (app: { request: (p: string, i?: RequestInit) => Response | Promise<Response> }, resident: string) => {
+    const response = await app.request(`/residents/${resident}/ask`, { method: "POST" });
+    return JSON.parse(Buffer.from(response.headers.get("payment-required") ?? "", "base64").toString()).accepts[0];
+  };
+
+  it("sells the broker's answers at its own price, into its own account", async () => {
+    const { app } = await setUp();
+    expect(await quoted(app, "juno")).toMatchObject({ payTo: "0.0.700", amount: "150000" });
+    expect(await quoted(app, "mara")).toMatchObject({ payTo: "0.0.100", amount: "100000" });
+  });
+
+  it("has the broker pay for its own receipt and tells it what it earned", async () => {
+    const { app, sales, brokerFees, fake } = await setUp();
+    const reply = AskReply.parse(await (await payAndAsk(app, "juno", question)).json());
+    expect(brokerFees).toHaveLength(1);
+    expect(sales).toEqual([{ transaction: SETTLEMENT, amount: "150000" }]);
+    expect(await findReceipt(scratch.db, reply.questionId)).toMatchObject({ amount: "150000" });
+    expect(fake.provider.requests[0]?.prompt).toContain("0.15 USDC");
+  });
+
+  it("leaves other residents' receipts and money to the town", async () => {
+    const { app, sales, brokerFees } = await setUp();
+    await payAndAsk(app, "mara", question);
+    expect([brokerFees.length, sales.length]).toEqual([0, 0]);
+  });
+
+  it("sells nothing from a broker gone quiet, and asks for no money", async () => {
+    const { app } = await setUp({ broker: { quote: async () => ({ quiet: true, amount: "150000" }) } });
+    const response = await app.request("/residents/juno/ask", { method: "POST" });
+    expect(response.status).toBe(503);
+    expect(response.headers.get("payment-required")).toBeNull();
   });
 
   it("does not ask anyone to pay for a resident who does not exist", async () => {

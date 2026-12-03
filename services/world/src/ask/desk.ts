@@ -10,7 +10,9 @@ import {
 import { scriptedAnswer, type Scenario } from "@oddsville/engine";
 import {
   answerWithin,
+  assetName,
   commitmentOf,
+  fromBaseUnits,
   hashscanTransaction,
   makeSalt,
   NETWORK,
@@ -24,6 +26,15 @@ import type { Town } from "../town";
 const RECEIPT_TIMEOUT_MS = 45_000;
 const AS: Record<AnswerMode, string> = { truth: "the truth", lie: "a lie", refuse: "a refusal" };
 
+/** A resident who trades on their own account: own price, own receipt fees, own books. */
+export type DeskBroker = {
+  residentId: string;
+  accountId: string;
+  quote: () => Promise<{ quiet: boolean; amount: string }>;
+  submit: Submit;
+  sold: (settlement: { transaction: string; payer?: string | undefined }, amount: string) => Promise<void>;
+};
+
 type Options = {
   db: Db;
   town: Town;
@@ -31,20 +42,22 @@ type Options = {
   submit: Submit;
   receiptsTopic: string;
   asset: string;
-  amount: string;
-  priceLabel: string;
   ownAccounts: string[];
+  broker?: DeskBroker;
   log?: (message: string) => void;
 };
 
 /** The business behind a paid question, apart from how it is paid for. */
 export function createDesk(options: Options) {
-  const { db, town, scenario, submit, receiptsTopic, asset, amount, priceLabel, ownAccounts, log = () => {} } = options;
+  const { db, town, scenario, submit, receiptsTopic, asset, ownAccounts, broker, log = () => {} } = options;
   const busy = new Set<string>();
 
-  async function prepare(residentId: string, question: string): Promise<AskReply> {
+  const traderFor = (residentId: string) => (broker?.residentId === residentId ? broker : undefined);
+
+  async function prepare(residentId: string, question: string, amount: string): Promise<AskReply> {
     const script = scriptedAnswer(scenario, residentId, await settledCount(db, residentId));
-    const answer = await town.consider(residentId, question, priceLabel, script);
+    const price = `${fromBaseUnits(amount, asset)} ${assetName(asset)}`;
+    const answer = await town.consider(residentId, question, price, script);
     if (!answer.ok) throw new Error(`no answer from the model: ${answer.reason}`);
 
     const questionId = `q-${randomUUID()}`;
@@ -56,7 +69,7 @@ export function createDesk(options: Options) {
 
     const sent = await answerWithin(
       RECEIPT_TIMEOUT_MS,
-      submit(receiptsTopic, receiptMessage({ questionId, residentId, commitment, question })),
+      (traderFor(residentId)?.submit ?? submit)(receiptsTopic, receiptMessage({ questionId, residentId, commitment, question })),
     );
     const { sequenceNumber, consensusTimestamp } = sent;
     const url = hashscanTransaction(consensusTimestamp);
@@ -84,6 +97,9 @@ export function createDesk(options: Options) {
       await addProofLink(tx, { feature: "x402_payment", network: NETWORK, ref: transaction, url: hashscanTransaction(transaction) });
     });
     log(`paid question to ${receipt.residentId} settled: ${transaction} from ${payer}${counted ? "" : " (not counted)"}`);
+    await traderFor(receipt.residentId)
+      ?.sold(settlement, receipt.amount)
+      .catch((error: unknown) => log(`could not book the sale ${transaction}: ${error instanceof Error ? error.message : String(error)}`));
     return town.recordPaidAnswer({
       residentId: receipt.residentId,
       questionId,
@@ -95,6 +111,7 @@ export function createDesk(options: Options) {
   return {
     prepare,
     settled,
+    broker,
     /** One paid question per resident at a time, so a seeded beat cannot be taken twice. */
     claim(residentId: string): boolean {
       if (busy.has(residentId)) return false;

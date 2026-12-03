@@ -25,6 +25,9 @@ services:
         sync: false
       - key: DEMO_PAYER_KEY
         sync: false
+      # Without this the broker is off and everything else still runs.
+      - key: BROKER_KEY
+        sync: false
       # Settings
       - key: CLOCK_MODE
         value: live
@@ -50,6 +53,10 @@ services:
         value: 0.0.11694814
       - key: ASK_PRICE
         value: "0.10"
+      - key: BROKER_ID
+        value: 0.0.11718237
+      - key: HCS_LEDGER_TOPIC_ID
+        value: 0.0.11718246
       - key: DEMO_PAYER_ID
         value: 0.0.11717071
       - key: DEMO_PAYER_RATE_PER_HOUR

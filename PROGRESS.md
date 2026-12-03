@@ -13,7 +13,7 @@
 
 ## Day 2: markets, broker, ENS, the town
 - [x] R10 Markets and the Reckoning
-- [ ] R11 Information broker
+- [x] R11 Information broker
 - [ ] R12 ENS
 - [ ] R13 Web town (checkpoint)
 

@@ -25,6 +25,17 @@ describe("askConfig", () => {
     });
   });
 
+  it("sets the broker up with its own account and ledger, and counts it as ours", () => {
+    const config = askConfig({ ...env, BROKER_ID: "0.0.300", BROKER_KEY: "0xdef", HCS_LEDGER_TOPIC_ID: "0.0.400" });
+    expect(config?.broker).toEqual({ id: "0.0.300", key: "0xdef", ledgerTopic: "0.0.400" });
+    expect(config?.ownAccounts).toContain("0.0.300");
+  });
+
+  it.each(["BROKER_KEY", "HCS_LEDGER_TOPIC_ID"])("runs without a broker when %s is missing", (missing) => {
+    const full: Record<string, string> = { ...env, BROKER_ID: "0.0.300", BROKER_KEY: "0xdef", HCS_LEDGER_TOPIC_ID: "0.0.400" };
+    expect(askConfig({ ...full, [missing]: "" })?.broker).toBeUndefined();
+  });
+
   it("turns paid questions off without a receiver", () => {
     expect(askConfig({ ...env, X402_PAY_TO: "" })).toBeUndefined();
   });

@@ -1,6 +1,6 @@
 import type { WorldEvent } from "@oddsville/shared";
 import { AskRequest } from "@oddsville/shared";
-import { decodePaymentResponseHeader } from "@x402/core/http";
+import { decodePaymentResponseHeader, decodePaymentSignatureHeader } from "@x402/core/http";
 import { x402ResourceServer, type FacilitatorClient } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { paymentMiddleware } from "@x402/hono";
@@ -29,10 +29,22 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
  */
 export function askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded, log = () => {} }: Options) {
   const resourceServer = new x402ResourceServer(facilitator).register("hedera:*", new ExactHederaScheme());
+  const traderFor = (residentId: string) => (desk.broker?.residentId === residentId ? desk.broker : undefined);
+  /** Who is paid, and how much, for a question to this resident. */
+  async function terms(path: string) {
+    const trader = traderFor(path.split("/")[2] ?? "");
+    return trader ? { payTo: trader.accountId, amount: (await trader.quote()).amount } : { payTo, amount };
+  }
   const payment = paymentMiddleware(
     {
       "POST /residents/:id/ask": {
-        accepts: { scheme: "exact", network: NETWORK, payTo, price: { asset, amount }, maxTimeoutSeconds: 120 },
+        accepts: {
+          scheme: "exact",
+          network: NETWORK,
+          payTo: async ({ path }) => (await terms(path)).payTo,
+          price: async ({ path }) => ({ asset, amount: (await terms(path)).amount }),
+          maxTimeoutSeconds: 120,
+        },
         description: "Ask an Oddsville resident one question. They may tell the truth, lie or refuse.",
         mimeType: "application/json",
       },
@@ -46,6 +58,9 @@ export function askRoutes({ desk, town, facilitator, payTo, asset, amount, onRec
     const residentId = c.req.param("id");
     if (c.req.method !== "POST") return next();
     if (!town.has(residentId)) return c.json({ error: "no such resident" }, 404);
+    if ((await traderFor(residentId)?.quote())?.quiet) {
+      return c.json({ error: "this resident has nothing to sell right now" }, 503);
+    }
     if (!(c.req.header("payment-signature") ?? c.req.header("x-payment"))) return next();
     if (!desk.claim(residentId)) return c.json({ error: "this resident is answering someone else, try again" }, 409);
     try {
@@ -70,7 +85,10 @@ export function askRoutes({ desk, town, facilitator, payTo, asset, amount, onRec
     const body = AskRequest.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "send {\"question\": \"...\"}, at most 280 characters" }, 400);
     try {
-      const reply = await desk.prepare(c.req.param("id"), body.data.question);
+      // The facilitator has already checked this amount against the price asked.
+      const header = c.req.header("payment-signature") ?? c.req.header("x-payment") ?? "";
+      const paid = decodePaymentSignatureHeader(header).accepted.amount;
+      const reply = await desk.prepare(c.req.param("id"), body.data.question, paid);
       c.set("questionId", reply.questionId);
       return c.json(reply);
     } catch (error) {

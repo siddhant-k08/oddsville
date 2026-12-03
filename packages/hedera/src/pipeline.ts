@@ -53,6 +53,7 @@ export function createDrainer({ db, submit, topics, now = Date.now, submitTimeou
       const topicId = topics[job.topic];
       let result;
       try {
+        if (!topicId) throw new Error(`no ${job.topic} topic is configured`);
         result = await answerWithin(submitTimeoutMs, submit(topicId, job.body));
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
