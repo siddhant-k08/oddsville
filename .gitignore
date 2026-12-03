@@ -1,0 +1,15 @@
+# Local only, never committed
+CLAUDE.md
+docs/
+.claude/
+mockups/
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+*.log
