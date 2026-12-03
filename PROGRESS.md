@@ -9,7 +9,7 @@
 - [x] R6 Database and HCS
 - [x] R7 World service
 - [x] R8 Paid questions over x402
-- [ ] R9 Deploy skeleton (checkpoint)
+- [x] R9 Deploy skeleton (checkpoint)
 
 ## Day 2: markets, broker, ENS, the town
 - [ ] R10 Markets and the Reckoning
