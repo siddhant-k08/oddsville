@@ -32,11 +32,14 @@ import {
   openMarket,
   recordPaidAnswer,
   recordReveals,
+  recordTrade,
   relationshipOf,
   tick,
   World,
   type Decisions,
+  type Effect,
   type Scenario,
+  type Trade,
   type ScriptedAnswer,
   type WorldConfig,
 } from "@oddsville/engine";
@@ -62,6 +65,10 @@ type Options = {
   gazette?: Scenario;
   /** YES price by market id, as residents read it from ENS. */
   odds?: () => Record<string, number>;
+  /** YES price by market id on the market's pool, when markets trade on chain. */
+  prices?: () => Record<string, number>;
+  /** A resident decided to trade. The trade only happens once the chain confirms it. */
+  onTrade?: (effect: Effect) => void;
   /** Events that happen between ticks, such as a new market. */
   onNews?: (events: WorldEvent[]) => void;
   log?: (message: string) => void;
@@ -81,7 +88,8 @@ async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Save
  * The running town. A step is one tick, saved together with its events or not at all.
  * Model calls run alongside and their decisions join a later tick, so a step never waits.
  */
-export async function openTown({ db, config, brain, gazette, odds = () => ({}), onNews, log = () => {} }: Options) {
+export async function openTown(options: Options) {
+  const { db, config, brain, gazette, odds = () => ({}), prices = () => ({}), onTrade, onNews, log = () => {} } = options;
   const saved = await restore(db, config);
   const { llm, budget } = brain(saved.usage);
   let { world, minds } = saved;
@@ -199,8 +207,11 @@ export async function openTown({ db, config, brain, gazette, odds = () => ({}), 
       const due = thinking || llm.status().exhausted ? [] : dueResidents(after.world, heard);
       await commit(after.world, attend(heard, due), after.events, (tx) => markRevealed(tx, after.revealed));
       refused += result.rejected.length;
-      // Trades need the chain; until markets trade there, they are only noted.
-      for (const effect of result.effects) log(`ignored ${effect.type} by ${effect.residentId}`);
+      // Trades need the chain; without one they are only noted.
+      for (const effect of result.effects) {
+        if (onTrade) onTrade(effect);
+        else log(`ignored ${effect.type} by ${effect.residentId}`);
+      }
       if (due.length > 0) think(due);
       if (gazette && !printing && gazetteDue(world.clock)) {
         printing = print(gazette)
@@ -230,13 +241,23 @@ export async function openTown({ db, config, brain, gazette, odds = () => ({}), 
         await commit(result.world, remember(heard, answer.residentId, result.world.clock, note), result.events);
         return result.events;
       }),
+    /** A trade the market's pool confirmed. Everyone may hear of it. */
+    recordTrade: (trade: Trade) =>
+      exclusive(async () => {
+        const result = recordTrade(world, trade);
+        await commit(result.world, observe(minds, result.world, result.events), result.events);
+        onNews?.(result.events);
+        return result.events;
+      }),
     /** What each resident's public records are made of. */
     async facts(): Promise<TownFacts[]> {
       const revealed = await revealedAnswers(db);
+      const now = prices();
       return world.residents.map(({ persona, money }) => ({
         residentId: persona.id,
         money,
         markets: structuredClone(world.markets),
+        prices: now,
         rival: persona.relationships.some(
           (r) => r.status !== "rivals" && relationshipOf(world, persona.id, r.residentId) === "rivals",
         ),

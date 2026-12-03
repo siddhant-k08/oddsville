@@ -1,6 +1,8 @@
-import { addProofLink, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addProofLink, closingConsensus, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
+import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type RecordStore } from "@oddsville/ens";
+import type { Venue } from "@oddsville/uniswap";
 import {
   assetDecimals,
   assetName,
@@ -28,6 +30,9 @@ const LOG_ROWS = 100;
 const GRACE_MS = 2000;
 const BROKER_MS = 30_000;
 const ENS_MS = 60_000;
+const POOLS_MS = 30_000;
+/** A resident trades at most this often, whatever their mind says. */
+const TRADE_GAP_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Most demo questions paid in an hour, whoever asks. */
 const DEMO_OVERALL = 60;
@@ -62,6 +67,8 @@ type Options = {
   ask?: AskOptions;
   /** The built web app, served from the same address. */
   web?: string;
+  /** Markets as Uniswap v4 pools. Residents trade there and the pool price is the town's odds. */
+  uniswap?: { venue: Venue; contracts: { odd: string; hook: string }; everyMs?: number };
   log: (message: string) => void;
 };
 
@@ -69,12 +76,37 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, log } = options;
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
   let keeper: Keeper | undefined;
   const odds = () => keeper?.odds() ?? {};
-  const town = await openTown({ db, config, brain, log, odds, onNews: publish, ...(gazette ? { gazette } : {}) });
+  const venue = uniswap?.venue;
+  const lastTrade = new Map<string, number>();
+  function onTrade(effect: Effect) {
+    if (!venue) return;
+    const since = Date.now() - (lastTrade.get(effect.residentId) ?? 0);
+    if (since < TRADE_GAP_MS) return;
+    lastTrade.set(effect.residentId, Date.now());
+    venue
+      .trade(effect)
+      .then(async (done) => {
+        if (!done) return log(`uniswap: ${effect.residentId} could not trade ${effect.marketId}`);
+        await town.recordTrade({ ...effect, amount: done.spent, priceAfter: done.priceAfter, txRef: done.hash });
+        log(`uniswap: ${effect.residentId} bought ${effect.side.toUpperCase()} on ${effect.marketId}, now ${Math.round(done.priceAfter * 100)}%`);
+      })
+      .catch((error: unknown) => log(`uniswap: trade by ${effect.residentId} failed: ${describeError(error)}`));
+  }
+  const town = await openTown({
+    db,
+    config,
+    brain,
+    log,
+    odds,
+    onNews: publish,
+    ...(venue ? { prices: () => venue.prices(), onTrade } : {}),
+    ...(gazette ? { gazette } : {}),
+  });
   if (ens) {
     keeper = createKeeper({
       store: ens.store,
@@ -93,7 +125,11 @@ export async function startService(options: Options) {
   const stats = { ticks: 0, tickErrors: 0, lastTickAt: startedAt, hcs: { sent: 0, failures: 0 } };
   // The clock slows down when the day's model quota is nearly spent.
   const interval = () => tickMs * town.status().llm.slowdown;
-  const view = () => ({ ...town.view(), tickMs: interval() });
+  const poolLinks = () =>
+    Object.fromEntries(
+      Object.values(venue?.pools() ?? {}).flatMap((p) => (p.poolId && p.liquidity ? [[p.marketId, { yes: p.yes, poolId: p.poolId }]] : [])),
+    );
+  const view = () => ({ ...town.view(), tickMs: interval(), ...(venue ? { prices: venue.prices(), pools: poolLinks() } : {}) });
   const readLog = async () => groupLog(await recentConfirmed(db, LOG_ROWS));
 
   async function health() {
@@ -162,6 +198,7 @@ export async function startService(options: Options) {
     mount: (app: Hono) => {
       if (ask) mountPaid(app, ask);
       if (ens) mountEns(app, ens);
+      if (uniswap) app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
     },
   });
 
@@ -174,6 +211,17 @@ export async function startService(options: Options) {
           await keeper?.readOdds();
         },
         onError: (e) => log(`ens: ${describeError(e)}`),
+      })
+    : undefined;
+
+  const markets = uniswap
+    ? createLoop({
+        delayMs: () => uniswap.everyMs ?? POOLS_MS,
+        run: async () => {
+          await uniswap.venue.sync(town.view().markets, (marketId) => closingConsensus(db, marketId));
+          await uniswap.venue.readPrices();
+        },
+        onError: (e) => log(`uniswap: ${describeError(e)}`),
       })
     : undefined;
 
@@ -213,7 +261,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), records?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), records?.stop(), markets?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

@@ -1,0 +1,42 @@
+import type { Market } from "@oddsville/shared";
+import { z } from "zod";
+
+const Address = z.string().regex(/^0x[0-9a-fA-F]{40}$/) as unknown as z.ZodType<`0x${string}`>;
+const Hash = z.string().regex(/^0x[0-9a-fA-F]{64}$/) as unknown as z.ZodType<`0x${string}`>;
+
+/** One market's pool, saved step by step so a restart picks up where it stopped. */
+export const Pool = z.object({
+  marketId: z.string(),
+  yes: Address,
+  yesIsToken0: z.boolean(),
+  key: z.object({ currency0: Address, currency1: Address, fee: z.number(), tickSpacing: z.number(), hooks: Address }).optional(),
+  poolId: Hash.optional(),
+  initialized: z.boolean().default(false),
+  liquidity: z.boolean().default(false),
+  /** Residents given YES shares and leave to trade them. */
+  funded: z.array(z.string()).default([]),
+  closedTx: Hash.optional(),
+  openedTx: Hash.optional(),
+});
+export type Pool = z.infer<typeof Pool>;
+export const Pools = z.record(z.string(), Pool);
+export type Pools = z.infer<typeof Pools>;
+
+export const ready = (pool: Pool | undefined): pool is Pool & { key: NonNullable<Pool["key"]>; poolId: `0x${string}` } =>
+  Boolean(pool?.key && pool.poolId && pool.initialized && pool.liquidity);
+
+/** Which pools to open or finish setting up, and which to close because their market stopped trading. */
+export function plan(markets: Market[], pools: Pools) {
+  const open = markets.filter((m) => m.status === "open" && !(ready(pools[m.id]) && pools[m.id]?.funded.length));
+  const close = markets.filter((m) => m.status !== "open" && ready(pools[m.id]) && !pools[m.id]?.closedTx);
+  return { open, close };
+}
+
+/** Most a resident may put into one trade, in dollars or YES shares. */
+export const MAX_TRADE = 20;
+
+/** How much a trade really spends: what was asked, within the cap and what the wallet holds (18 decimals). */
+export function tradeSize(asked: number, balance: bigint): bigint {
+  const want = BigInt(Math.round(Math.min(asked, MAX_TRADE) * 1e6)) * 10n ** 12n;
+  return want < balance ? want : balance;
+}

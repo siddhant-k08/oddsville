@@ -34,3 +34,13 @@ export const recordReveals = (world: World, reveals: Reveal[]) =>
   apply(world, (ctx) => {
     for (const reveal of reveals) emit(ctx, { type: "receipt_revealed", ...reveal });
   });
+
+export type Trade = { residentId: string; marketId: string; side: "yes" | "no"; amount: number; priceAfter: number; txRef: string };
+
+/** A trade that went through on the market's pool. */
+export const recordTrade = (world: World, trade: Trade) =>
+  apply(world, (ctx) => {
+    if (!findResident(ctx.world, trade.residentId)) throw new Error(`no resident ${trade.residentId}`);
+    if (!ctx.world.markets.some((m) => m.id === trade.marketId)) throw new Error(`no market ${trade.marketId}`);
+    emit(ctx, { type: "trade_executed", ...trade });
+  });

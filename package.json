@@ -23,7 +23,12 @@
     "ens:setup": "tsx --env-file=.env packages/ens/src/setup-cli.ts",
     "ens:read": "tsx --env-file-if-exists=.env packages/ens/src/read-cli.ts",
     "web": "pnpm --filter @oddsville/web dev",
-    "web:build": "pnpm --filter @oddsville/web build"
+    "web:build": "pnpm --filter @oddsville/web build",
+    "contracts:build": "cd contracts && forge build && cd .. && tsx packages/uniswap/src/export-cli.ts",
+    "contracts:test": "cd contracts && forge test",
+    "uniswap:setup": "tsx --env-file=.env packages/uniswap/src/setup-cli.ts",
+    "uniswap:try": "tsx --env-file=.env packages/uniswap/src/try-cli.ts",
+    "uniswap:rehearse": "tsx --env-file=.env packages/uniswap/src/rehearse-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

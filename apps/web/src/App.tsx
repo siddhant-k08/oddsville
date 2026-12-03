@@ -111,7 +111,14 @@ export function App() {
       <canvas ref={canvas} className="town" aria-label="The town of Oddsville in 3D. Residents are listed as buttons." />
       <div ref={overlay} className="overlay" />
       <div ref={board} className="board-wrap">
-        <Board clock={view?.clock ?? null} tickMs={view?.tickMs ?? 50_000} markets={boardMarkets(view?.markets ?? [])} connection={town.connection} />
+        <Board
+          clock={view?.clock ?? null}
+          tickMs={view?.tickMs ?? 50_000}
+          markets={boardMarkets(view?.markets ?? [])}
+          prices={view?.prices ?? {}}
+          pools={view?.pools ?? {}}
+          connection={town.connection}
+        />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
       <div className="view-tools">
@@ -128,6 +135,7 @@ export function App() {
             resident={resident}
             names={names}
             markets={view.markets}
+            prices={view.prices ?? {}}
             talks={town.talks}
             ens={ens.get(resident.id)}
             ensParent={town.about?.ens?.parent ?? null}

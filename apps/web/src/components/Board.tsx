@@ -5,35 +5,43 @@ type Props = {
   clock: { day: number; minute: number } | null;
   tickMs: number;
   markets: Market[];
+  prices: Record<string, number>;
+  pools: Record<string, { yes: string; poolId: string }>;
   connection: "connecting" | "live" | "offline";
 };
 
-function status(market: Market): string {
+function status(market: Market, yes: number): string {
   if (market.status === "resolved") return `resolved ${market.outcome?.toUpperCase() ?? ""}`;
   if (market.status === "closed") return "closed, awaiting result";
+  const moved = Math.round((yes - market.openingProbability) * 100);
+  if (moved !== 0) return `${moved > 0 ? "up" : "down"} ${Math.abs(moved)} since open`;
   return `closes Day ${market.closeDay}`;
 }
 
-function MarketCard({ market }: { market: Market }) {
-  const yes = market.status === "resolved" ? (market.outcome === "yes" ? 1 : 0) : market.openingProbability;
+function MarketCard({ market, price, pool }: { market: Market; price: number | undefined; pool: { yes: string } | undefined }) {
+  const yes = market.status === "resolved" ? (market.outcome === "yes" ? 1 : 0) : (price ?? market.openingProbability);
   const tone = yes >= 0.5 ? "up" : "down";
+  const Card = pool ? "a" : "article";
+  const link = pool
+    ? { href: `https://sepolia.etherscan.io/token/${pool.yes}`, target: "_blank", rel: "noreferrer", title: "Trades on this market's Uniswap v4 pool" }
+    : {};
   return (
-    <article className="market-card" data-status={market.status}>
+    <Card className="market-card" data-status={market.status} {...link}>
       <h2 className="market-question">{market.question}</h2>
       <p className="market-price">
         <span className={`market-odds ${tone}`}>{percent(yes)}</span>
         <span className="market-yes">yes</span>
-        <span className="market-status">{status(market)}</span>
+        <span className="market-status">{status(market, yes)}</span>
       </p>
       <div className="market-bar" role="img" aria-label={`${percent(yes)} chance of yes`}>
         <span style={{ left: `${yes * 100}%` }} />
       </div>
-    </article>
+    </Card>
   );
 }
 
 /** The odds board: the town's name and clock, then every market worth watching. */
-export function Board({ clock, tickMs, markets, connection }: Props) {
+export function Board({ clock, tickMs, markets, prices, pools, connection }: Props) {
   return (
     <header className="board">
       <div className="board-title">
@@ -44,7 +52,7 @@ export function Board({ clock, tickMs, markets, connection }: Props) {
       {markets.length > 0 ? (
         <div className="board-markets" tabIndex={0} aria-label="Markets">
           {markets.map((m) => (
-            <MarketCard key={m.id} market={m} />
+            <MarketCard key={m.id} market={m} price={prices[m.id]} pool={pools[m.id]} />
           ))}
         </div>
       ) : (

@@ -1,0 +1,1389 @@
+{
+ "TownToken": {
+  "abi": [
+   {
+    "type": "constructor",
+    "inputs": [
+     {
+      "name": "name",
+      "type": "string",
+      "internalType": "string"
+     },
+     {
+      "name": "symbol",
+      "type": "string",
+      "internalType": "string"
+     },
+     {
+      "name": "_town",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "DOMAIN_SEPARATOR",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "allowance",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "approve",
+    "inputs": [
+     {
+      "name": "spender",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bool",
+      "internalType": "bool"
+     }
+    ],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "balanceOf",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "decimals",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "uint8",
+      "internalType": "uint8"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "mint",
+    "inputs": [
+     {
+      "name": "to",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "name",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "string",
+      "internalType": "string"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "nonces",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "permit",
+    "inputs": [
+     {
+      "name": "owner",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "spender",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "value",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "deadline",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "v",
+      "type": "uint8",
+      "internalType": "uint8"
+     },
+     {
+      "name": "r",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "s",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "symbol",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "string",
+      "internalType": "string"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "totalSupply",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "town",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "transfer",
+    "inputs": [
+     {
+      "name": "to",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bool",
+      "internalType": "bool"
+     }
+    ],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "transferFrom",
+    "inputs": [
+     {
+      "name": "from",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "to",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "internalType": "uint256"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bool",
+      "internalType": "bool"
+     }
+    ],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "event",
+    "name": "Approval",
+    "inputs": [
+     {
+      "name": "owner",
+      "type": "address",
+      "indexed": true,
+      "internalType": "address"
+     },
+     {
+      "name": "spender",
+      "type": "address",
+      "indexed": true,
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "indexed": false,
+      "internalType": "uint256"
+     }
+    ],
+    "anonymous": false
+   },
+   {
+    "type": "event",
+    "name": "Transfer",
+    "inputs": [
+     {
+      "name": "from",
+      "type": "address",
+      "indexed": true,
+      "internalType": "address"
+     },
+     {
+      "name": "to",
+      "type": "address",
+      "indexed": true,
+      "internalType": "address"
+     },
+     {
+      "name": "amount",
+      "type": "uint256",
+      "indexed": false,
+      "internalType": "uint256"
+     }
+    ],
+    "anonymous": false
+   },
+   {
+    "type": "error",
+    "name": "NotTown",
+    "inputs": []
+   }
+  ],
+  "bytecode": "0x610100604052348015610010575f80fd5b50604051610fba380380610fba83398101604081905261002f916101ae565b828260125f61003e84826102b7565b50600161004b83826102b7565b5060ff81166080524660a05261005f610079565b60c0525050506001600160a01b031660e052506103e29050565b5f7f8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f5f6040516100a99190610371565b6040805191829003822060208301939093528101919091527fc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc660608201524660808201523060a082015260c00160405160208183030381529060405280519060200120905090565b634e487b7160e01b5f52604160045260245ffd5b5f82601f830112610134575f80fd5b81516001600160401b0381111561014d5761014d610111565b604051601f8201601f19908116603f011681016001600160401b038111828210171561017b5761017b610111565b604052818152838201602001851015610192575f80fd5b8160208501602083015e5f918101602001919091529392505050565b5f805f606084860312156101c0575f80fd5b83516001600160401b038111156101d5575f80fd5b6101e186828701610125565b602086015190945090506001600160401b038111156101fe575f80fd5b61020a86828701610125565b604086015190935090506001600160a01b0381168114610228575f80fd5b809150509250925092565b600181811c9082168061024757607f821691505b60208210810361026557634e487b7160e01b5f52602260045260245ffd5b50919050565b601f8211156102b257805f5260205f20601f840160051c810160208510156102905750805b601f840160051c820191505b818110156102af575f815560010161029c565b50505b505050565b81516001600160401b038111156102d0576102d0610111565b6102e4816102de8454610233565b8461026b565b6020601f821160018114610316575f83156102ff5750848201515b5f19600385901b1c1916600184901b1784556102af565b5f84815260208120601f198516915b828110156103455787850151825560209485019460019092019101610325565b508482101561036257868401515f19600387901b60f8161c191681555b50505050600190811b01905550565b5f80835461037e81610233565b60018216801561039557600181146103aa576103d7565b60ff19831686528115158202860193506103d7565b865f5260205f205f5b838110156103cf578154888201526001909101906020016103b3565b505081860193505b509195945050505050565b60805160a05160c05160e051610b9e61041c5f395f818161024501526104c801525f61049b01525f61046601525f6101590152610b9e5ff3fe608060405234801561000f575f80fd5b50600436106100e5575f3560e01c806370a0823111610088578063a9059cbb11610063578063a9059cbb146101f0578063d505accf14610203578063dd62ed3e14610216578063f5f3468f14610240575f80fd5b806370a08231146101aa5780637ecebe00146101c957806395d89b41146101e8575f80fd5b806323b872dd116100c357806323b872dd14610141578063313ce567146101545780633644e5151461018d57806340c10f1914610195575f80fd5b806306fdde03146100e9578063095ea7b31461010757806318160ddd1461012a575b5f80fd5b6100f161027f565b6040516100fe91906108ea565b60405180910390f35b61011a61011536600461093a565b61030a565b60405190151581526020016100fe565b61013360025481565b6040519081526020016100fe565b61011a61014f366004610962565b610376565b61017b7f000000000000000000000000000000000000000000000000000000000000000081565b60405160ff90911681526020016100fe565b610133610463565b6101a86101a336600461093a565b6104bd565b005b6101336101b836600461099c565b60036020525f908152604090205481565b6101336101d736600461099c565b60056020525f908152604090205481565b6100f1610514565b61011a6101fe36600461093a565b610521565b6101a86102113660046109bc565b610597565b610133610224366004610a29565b600460209081525f928352604080842090915290825290205481565b6102677f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016100fe565b5f805461028b90610a5a565b80601f01602080910402602001604051908101604052809291908181526020018280546102b790610a5a565b80156103025780601f106102d957610100808354040283529160200191610302565b820191905f5260205f20905b8154815290600101906020018083116102e557829003601f168201915b505050505081565b335f8181526004602090815260408083206001600160a01b038716808552925280832085905551919290917f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925906103649086815260200190565b60405180910390a35060015b92915050565b6001600160a01b0383165f9081526004602090815260408083203384529091528120545f1981146103cf576103ab8382610aa6565b6001600160a01b0386165f9081526004602090815260408083203384529091529020555b6001600160a01b0385165f90815260036020526040812080548592906103f6908490610aa6565b90915550506001600160a01b038085165f81815260036020526040908190208054870190555190918716907fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef906104509087815260200190565b60405180910390a3506001949350505050565b5f7f00000000000000000000000000000000000000000000000000000000000000004614610498576104936107e9565b905090565b507f000000000000000000000000000000000000000000000000000000000000000090565b336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146105065760405163735dc6a960e11b815260040160405180910390fd5b6105108282610881565b5050565b6001805461028b90610a5a565b335f90815260036020526040812080548391908390610541908490610aa6565b90915550506001600160a01b0383165f81815260036020526040908190208054850190555133907fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef906103649086815260200190565b428410156105ec5760405162461bcd60e51b815260206004820152601760248201527f5045524d49545f444541444c494e455f4558504952454400000000000000000060448201526064015b60405180910390fd5b5f60016105f7610463565b6001600160a01b038a81165f8181526005602090815260409182902080546001810190915582517f6e71edae12b1b97f4d1f60370fef10105fa2faae0126114a169c64845d6126c98184015280840194909452938d166060840152608083018c905260a083019390935260c08083018b90528151808403909101815260e08301909152805192019190912061190160f01b6101008301526101028201929092526101228101919091526101420160408051601f1981840301815282825280516020918201205f84529083018083525260ff871690820152606081018590526080810184905260a0016020604051602081039080840390855afa1580156106ff573d5f803e3d5ffd5b5050604051601f1901519150506001600160a01b038116158015906107355750876001600160a01b0316816001600160a01b0316145b6107815760405162461bcd60e51b815260206004820152600e60248201527f494e56414c49445f5349474e455200000000000000000000000000000000000060448201526064016105e3565b6001600160a01b039081165f9081526004602090815260408083208a8516808552908352928190208990555188815291928a16917f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925910160405180910390a350505050505050565b5f7f8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f5f6040516108199190610ab9565b6040805191829003822060208301939093528101919091527fc89efdaa54c0f20c7adf612882df0950f5a951637e0307cdcb4c672f298b8bc660608201524660808201523060a082015260c00160405160208183030381529060405280519060200120905090565b8060025f8282546108929190610b55565b90915550506001600160a01b0382165f818152600360209081526040808320805486019055518481527fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef910160405180910390a35050565b602081525f82518060208401528060208501604085015e5f604082850101526040601f19601f83011684010191505092915050565b80356001600160a01b0381168114610935575f80fd5b919050565b5f806040838503121561094b575f80fd5b6109548361091f565b946020939093013593505050565b5f805f60608486031215610974575f80fd5b61097d8461091f565b925061098b6020850161091f565b929592945050506040919091013590565b5f602082840312156109ac575f80fd5b6109b58261091f565b9392505050565b5f805f805f805f60e0888a0312156109d2575f80fd5b6109db8861091f565b96506109e96020890161091f565b95506040880135945060608801359350608088013560ff81168114610a0c575f80fd5b9699959850939692959460a0840135945060c09093013592915050565b5f8060408385031215610a3a575f80fd5b610a438361091f565b9150610a516020840161091f565b90509250929050565b600181811c90821680610a6e57607f821691505b602082108103610a8c57634e487b7160e01b5f52602260045260245ffd5b50919050565b634e487b7160e01b5f52601160045260245ffd5b8181038181111561037057610370610a92565b5f8083545f8160011c90506001821680610ad457607f821691505b602082108103610af257634e487b7160e01b5f52602260045260245ffd5b808015610b065760018114610b1b57610b49565b60ff1984168752821515830287019450610b49565b5f888152602090205f5b84811015610b4157815489820152600190910190602001610b25565b505082870194505b50929695505050505050565b8082018082111561037057610370610a9256fea2646970667358221220d37bb8cddf280d5c6a790b4088b3fa4e7386ff61f198a99dfbaa12be1c44b71264736f6c634300081a0033"
+ },
+ "OddsvilleHook": {
+  "abi": [
+   {
+    "type": "constructor",
+    "inputs": [
+     {
+      "name": "_poolManager",
+      "type": "address",
+      "internalType": "contract IPoolManager"
+     },
+     {
+      "name": "_town",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "afterAddLiquidity",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.ModifyLiquidityParams",
+      "components": [
+       {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "liquidityDelta",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "salt",
+        "type": "bytes32",
+        "internalType": "bytes32"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "afterDonate",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "afterInitialize",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "uint160",
+      "internalType": "uint160"
+     },
+     {
+      "name": "",
+      "type": "int24",
+      "internalType": "int24"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "afterRemoveLiquidity",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.ModifyLiquidityParams",
+      "components": [
+       {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "liquidityDelta",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "salt",
+        "type": "bytes32",
+        "internalType": "bytes32"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "afterSwap",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.SwapParams",
+      "components": [
+       {
+        "name": "zeroForOne",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "amountSpecified",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "sqrtPriceLimitX96",
+        "type": "uint160",
+        "internalType": "uint160"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BalanceDelta"
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     },
+     {
+      "name": "",
+      "type": "int128",
+      "internalType": "int128"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "beforeAddLiquidity",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.ModifyLiquidityParams",
+      "components": [
+       {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "liquidityDelta",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "salt",
+        "type": "bytes32",
+        "internalType": "bytes32"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "beforeDonate",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "",
+      "type": "uint256",
+      "internalType": "uint256"
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "beforeInitialize",
+    "inputs": [
+     {
+      "name": "sender",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "uint160",
+      "internalType": "uint160"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "beforeRemoveLiquidity",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.ModifyLiquidityParams",
+      "components": [
+       {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "liquidityDelta",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "salt",
+        "type": "bytes32",
+        "internalType": "bytes32"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "beforeSwap",
+    "inputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
+      "name": "key",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct IPoolManager.SwapParams",
+      "components": [
+       {
+        "name": "zeroForOne",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "amountSpecified",
+        "type": "int256",
+        "internalType": "int256"
+       },
+       {
+        "name": "sqrtPriceLimitX96",
+        "type": "uint160",
+        "internalType": "uint160"
+       }
+      ]
+     },
+     {
+      "name": "",
+      "type": "bytes",
+      "internalType": "bytes"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bytes4",
+      "internalType": "bytes4"
+     },
+     {
+      "name": "",
+      "type": "int256",
+      "internalType": "BeforeSwapDelta"
+     },
+     {
+      "name": "",
+      "type": "uint24",
+      "internalType": "uint24"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "close",
+    "inputs": [
+     {
+      "name": "key",
+      "type": "tuple",
+      "internalType": "struct PoolKey",
+      "components": [
+       {
+        "name": "currency0",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "currency1",
+        "type": "address",
+        "internalType": "Currency"
+       },
+       {
+        "name": "fee",
+        "type": "uint24",
+        "internalType": "uint24"
+       },
+       {
+        "name": "tickSpacing",
+        "type": "int24",
+        "internalType": "int24"
+       },
+       {
+        "name": "hooks",
+        "type": "address",
+        "internalType": "contract IHooks"
+       }
+      ]
+     },
+     {
+      "name": "hederaRef",
+      "type": "string",
+      "internalType": "string"
+     }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+   },
+   {
+    "type": "function",
+    "name": "closed",
+    "inputs": [
+     {
+      "name": "",
+      "type": "bytes32",
+      "internalType": "PoolId"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "",
+      "type": "bool",
+      "internalType": "bool"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "permissions",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "tuple",
+      "internalType": "struct Hooks.Permissions",
+      "components": [
+       {
+        "name": "beforeInitialize",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterInitialize",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "beforeAddLiquidity",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterAddLiquidity",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "beforeRemoveLiquidity",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterRemoveLiquidity",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "beforeSwap",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterSwap",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "beforeDonate",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterDonate",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "beforeSwapReturnDelta",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterSwapReturnDelta",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterAddLiquidityReturnDelta",
+        "type": "bool",
+        "internalType": "bool"
+       },
+       {
+        "name": "afterRemoveLiquidityReturnDelta",
+        "type": "bool",
+        "internalType": "bool"
+       }
+      ]
+     }
+    ],
+    "stateMutability": "pure"
+   },
+   {
+    "type": "function",
+    "name": "poolManager",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "contract IPoolManager"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "function",
+    "name": "town",
+    "inputs": [],
+    "outputs": [
+     {
+      "name": "",
+      "type": "address",
+      "internalType": "address"
+     }
+    ],
+    "stateMutability": "view"
+   },
+   {
+    "type": "event",
+    "name": "MarketShut",
+    "inputs": [
+     {
+      "name": "poolId",
+      "type": "bytes32",
+      "indexed": true,
+      "internalType": "PoolId"
+     },
+     {
+      "name": "hederaRef",
+      "type": "string",
+      "indexed": false,
+      "internalType": "string"
+     }
+    ],
+    "anonymous": false
+   },
+   {
+    "type": "error",
+    "name": "HookNotImplemented",
+    "inputs": []
+   },
+   {
+    "type": "error",
+    "name": "MarketClosed",
+    "inputs": [
+     {
+      "name": "poolId",
+      "type": "bytes32",
+      "internalType": "PoolId"
+     }
+    ]
+   },
+   {
+    "type": "error",
+    "name": "NotPoolManager",
+    "inputs": []
+   },
+   {
+    "type": "error",
+    "name": "NotTown",
+    "inputs": []
+   }
+  ],
+  "bytecode": "0x60c060405234801561000f575f80fd5b50604051610f32380380610f3283398101604081905261002e916102b4565b6001600160a01b03808316608052811660a0526101313061012c604080516101c0810182525f80825260208201819052918101829052606081018290526080810182905260a0810182905260c0810182905260e08101829052610100810182905261012081018290526101408101829052610160810182905261018081018290526101a081019190915250604080516101c08101825260018082525f60208301819052928201839052606082018390526080820183905260a0820183905260c082015260e08101829052610100810182905261012081018290526101408101829052610160810182905261018081018290526101a081019190915290565b610138565b50506102ec565b805115156120008316151514158061015c5750602081015115156110008316151514155b806101735750604081015115156108008316151514155b8061018a5750606081015115156104008316151514155b806101a15750608081015115156102008316151514155b806101b8575060a081015115156101008316151514155b806101ce575060c0810151151560808316151514155b806101e4575060e0810151151560408316151514155b806101fb5750610100810151151560208316151514155b806102125750610120810151151560108316151514155b806102295750610140810151151560088316151514155b806102405750610160810151151560048316151514155b806102575750610180810151151560028316151514155b8061026e57506101a0810151151560018316151514155b1561028457610284630732d7b560e51b83610288565b5050565b815f526001600160a01b03811660045260245ffd5b6001600160a01b03811681146102b1575f80fd5b50565b5f80604083850312156102c5575f80fd5b82516102d08161029d565b60208401519092506102e18161029d565b809150509250929050565b60805160a051610c096103295f395f8181610375015281816103bc015261058901525f81816103230152818161047f01526105490152610c095ff3fe608060405234801561000f575f80fd5b50600436106100f0575f3560e01c80639f063efc11610093578063dc4c90d311610063578063dc4c90d31461031e578063dc98354e1461035d578063e1b4af6914610310578063f5f3468f14610370575f80fd5b80639f063efc146101aa578063ab8c71c0146101eb578063b47b2fb1146102df578063b6a8b0fa14610310575f80fd5b80633fb8c56d116100ce5780633fb8c56d1461013a578063575e24b41461016c5780636c2bbe7e146101aa5780636fe7e6eb146101dd575f80fd5b806321d0ee70146100f4578063259982e5146100f457806337ddb57214610125575b5f80fd5b61010761010236600461067b565b610397565b6040516001600160e01b031990911681526020015b60405180910390f35b6101386101333660046106f2565b6103b1565b005b61015c610148366004610742565b5f6020819052908152604090205460ff1681565b604051901515815260200161011c565b61017f61017a366004610769565b610471565b604080516001600160e01b03199094168452602084019290925262ffffff169082015260600161011c565b6101bd6101b83660046107c3565b610522565b604080516001600160e01b0319909316835260208301919091520161011c565b61010761010236600461085f565b6102d2604080516101c0810182525f80825260208201819052918101829052606081018290526080810182905260a0810182905260c0810182905260e08101829052610100810182905261012081018290526101408101829052610160810182905261018081018290526101a081019190915250604080516101c08101825260018082525f60208301819052928201839052606082018390526080820183905260a0820183905260c082015260e08101829052610100810182905261012081018290526101408101829052610160810182905261018081018290526101a081019190915290565b60405161011c91906108b6565b6102ed6101b83660046109d7565b604080516001600160e01b03199093168352600f9190910b60208301520161011c565b610107610102366004610a58565b6103457f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b03909116815260200161011c565b61010761036b366004610ab2565b61053d565b6103457f000000000000000000000000000000000000000000000000000000000000000081565b5f604051630a85dc2960e01b815260040160405180910390fd5b336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146103fa5760405163735dc6a960e11b815260040160405180910390fd5b5f61041461040d36869003860186610b0b565b60a0902090565b5f8181526020819052604090819020805460ff191660011790555190915081907f4f38c4eb459f527825fd0df31a798f87a7512cf0da338d44046873cd940ee4b2906104639086908690610ba5565b60405180910390a250505050565b5f8080336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146104bd5760405163570c108560e11b815260040160405180910390fd5b5f6104d061040d368a90038a018a610b0b565b5f8181526020819052604090205490915060ff16156105095760405163685acf1760e01b81526004810182905260240160405180910390fd5b506315d7892d60e21b985f985088975095505050505050565b5f80604051630a85dc2960e01b815260040160405180910390fd5b5f336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146105875760405163570c108560e11b815260040160405180910390fd5b7f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316846001600160a01b0316146105d95760405163735dc6a960e11b815260040160405180910390fd5b50636e4c1aa760e11b9392505050565b6001600160a01b03811681146105fd575f80fd5b50565b803561060b816105e9565b919050565b5f60a08284031215610620575f80fd5b50919050565b5f60808284031215610620575f80fd5b5f8083601f840112610646575f80fd5b50813567ffffffffffffffff81111561065d575f80fd5b602083019150836020828501011115610674575f80fd5b9250929050565b5f805f805f6101608688031215610690575f80fd5b853561069b816105e9565b94506106aa8760208801610610565b93506106b98760c08801610626565b925061014086013567ffffffffffffffff8111156106d5575f80fd5b6106e188828901610636565b969995985093965092949392505050565b5f805f60c08486031215610704575f80fd5b61070e8585610610565b925060a084013567ffffffffffffffff811115610729575f80fd5b61073586828701610636565b9497909650939450505050565b5f60208284031215610752575f80fd5b5035919050565b5f60608284031215610620575f80fd5b5f805f805f610140868803121561077e575f80fd5b8535610789816105e9565b94506107988760208801610610565b93506107a78760c08801610759565b925061012086013567ffffffffffffffff8111156106d5575f80fd5b5f805f805f805f6101a0888a0312156107da575f80fd5b87356107e5816105e9565b96506107f48960208a01610610565b95506108038960c08a01610626565b94506101408801359350610160880135925061018088013567ffffffffffffffff81111561082f575f80fd5b61083b8a828b01610636565b989b979a50959850939692959293505050565b8035600281900b811461060b575f80fd5b5f805f806101008587031215610873575f80fd5b843561087e816105e9565b935061088d8660208701610610565b925060c085013561089d816105e9565b91506108ab60e0860161084e565b905092959194509250565b8151151581526101c0810160208301516108d4602084018215159052565b5060408301516108e8604084018215159052565b5060608301516108fc606084018215159052565b506080830151610910608084018215159052565b5060a083015161092460a084018215159052565b5060c083015161093860c084018215159052565b5060e083015161094c60e084018215159052565b5061010083015161096261010084018215159052565b5061012083015161097861012084018215159052565b5061014083015161098e61014084018215159052565b506101608301516109a461016084018215159052565b506101808301516109ba61018084018215159052565b506101a08301516109d06101a084018215159052565b5092915050565b5f805f805f8061016087890312156109ed575f80fd5b86356109f8816105e9565b9550610a078860208901610610565b9450610a168860c08901610759565b9350610120870135925061014087013567ffffffffffffffff811115610a3a575f80fd5b610a4689828a01610636565b979a9699509497509295939492505050565b5f805f805f806101208789031215610a6e575f80fd5b8635610a79816105e9565b9550610a888860208901610610565b945060c0870135935060e0870135925061010087013567ffffffffffffffff811115610a3a575f80fd5b5f805f60e08486031215610ac4575f80fd5b8335610acf816105e9565b9250610ade8560208601610610565b915060c0840135610aee816105e9565b809150509250925092565b803562ffffff8116811461060b575f80fd5b5f60a0828403128015610b1c575f80fd5b5060405160a0810167ffffffffffffffff81118282101715610b4c57634e487b7160e01b5f52604160045260245ffd5b604052610b5883610600565b8152610b6660208401610600565b6020820152610b7760408401610af9565b6040820152610b886060840161084e565b6060820152610b9960808401610600565b60808201529392505050565b60208152816020820152818360408301375f818301604090810191909152601f909201601f1916010191905056fea26469706673582212206253b47bc1b0465258bc9c2c32fbdf5885b498161336055655dd53b6b08a9dae64736f6c634300081a0033"
+ }
+}

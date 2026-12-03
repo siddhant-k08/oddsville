@@ -39,6 +39,9 @@ services:
       # Only this town writes the ENS records. Local runs read them.
       - key: ENS_WRITE
         value: "true"
+      # Only this town opens pools and trades on Uniswap v4 (Sepolia), with the same two secrets.
+      - key: UNISWAP_WRITE
+        value: "true"
       - key: CLOCK_MODE
         value: live
       - key: LLM_ROUTINE_MODELS

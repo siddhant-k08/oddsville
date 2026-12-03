@@ -78,6 +78,11 @@ describe("the log", () => {
     expect(describeEvent(reveal, names)).toBe("Reckoning: Dev's answer was a lie");
   });
 
+  it("says where a trade left the odds", () => {
+    const trade: WorldEvent = { id: "t", ...at, type: "trade_executed", residentId: "dev", marketId: "m-1", side: "no", amount: 20, priceAfter: 0.682 };
+    expect(describeEvent(trade, names)).toBe("Dev bought NO on Uniswap, now 68%");
+  });
+
   it("names residents it does not know by their id", () => {
     expect(describeEvent(moved("a", "wren"), names)).toBe("Wren went to West Homes");
   });

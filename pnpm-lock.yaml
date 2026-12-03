@@ -322,6 +322,21 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/uniswap:
+    dependencies:
+      '@oddsville/ens':
+        specifier: workspace:*
+        version: link:../ens
+      '@oddsville/shared':
+        specifier: workspace:*
+        version: link:../shared
+      viem:
+        specifier: 2.58.8
+        version: 2.58.8(typescript@6.0.3)(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   services/world:
     dependencies:
       '@hono/node-server':
@@ -345,6 +360,9 @@ importers:
       '@oddsville/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@oddsville/uniswap':
+        specifier: workspace:*
+        version: link:../../packages/uniswap
       '@x402/core':
         specifier: 2.33.0
         version: 2.33.0

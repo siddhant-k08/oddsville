@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AnswerText } from "./action";
 import { Sha256Hex, WorldEvent } from "./event";
 import { Day, QuestionId, ResidentId } from "./ids";
-import { Market } from "./market";
+import { Market, Probability } from "./market";
 import { LocationId } from "./world";
 
 export const PublicResident = z.object({
@@ -23,6 +23,10 @@ export const TownView = z.object({
   residents: z.array(PublicResident),
   businesses: z.array(PublicBusiness),
   markets: z.array(Market),
+  /** YES price on each market's Uniswap pool, once it trades there. */
+  prices: z.record(z.string(), Probability).optional(),
+  /** Each market's pool: its YES token and v4 pool id, for links to the explorer. */
+  pools: z.record(z.string(), z.object({ yes: z.string(), poolId: z.string() })).optional(),
 });
 export type TownView = z.infer<typeof TownView>;
 

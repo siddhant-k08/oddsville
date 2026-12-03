@@ -2,6 +2,7 @@ import type { WorldEvent } from "@oddsville/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   addProofLink,
+  closingConsensus,
   backoffMs,
   acquireLease,
   confirmEvents,
@@ -87,6 +88,15 @@ describe("events", () => {
     const recent = await recentConfirmed(scratch.db, 1);
     expect(recent.map((r) => r.event.id)).toEqual(["e-2"]);
     expect(recent[0]?.consensusTimestamp).toBe("1.2");
+  });
+
+  it("finds when Hedera confirmed that a market closed", async () => {
+    const closed = (id: string, marketId: string): WorldEvent => ({ id, tick: 1, day: 1, minute: 370, type: "market_closed", marketId });
+    await insertEvents(scratch.db, [closed("c-1", "m-1"), closed("c-2", "m-2")]);
+    expect(await closingConsensus(scratch.db, "m-1")).toBeUndefined();
+    await confirmEvents(scratch.db, ["c-1"], { topicId: "0.0.5", consensusTimestamp: "9.000000001", sequenceNumber: 3 });
+    expect(await closingConsensus(scratch.db, "m-1")).toBe("9.000000001");
+    expect(await closingConsensus(scratch.db, "m-2")).toBeUndefined();
   });
 
   it("accepts an empty batch", async () => {

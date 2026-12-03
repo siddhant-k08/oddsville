@@ -9,6 +9,7 @@ import { startService, type Service } from "./service";
 import { fakeBrain } from "./testing/fake";
 import { fakeFacilitator } from "./testing/x402";
 import type { RecordStore } from "@oddsville/ens";
+import type { Venue } from "@oddsville/uniswap";
 
 let scratch: ScratchDb;
 let service: Service;
@@ -21,6 +22,17 @@ const store: RecordStore = {
     return "0xabc";
   },
 };
+
+const synced: string[][] = [];
+const venue = {
+  sync: async (markets: { id: string }[]) => {
+    synced.push(markets.map((m) => m.id));
+  },
+  readPrices: async () => ({ "m-1": 0.64 }),
+  prices: () => ({ "m-1": 0.64 }),
+  pools: () => ({}),
+  trade: async () => undefined,
+} as unknown as Venue;
 
 const submit: Submit = async () => {
   sequence++;
@@ -40,6 +52,7 @@ beforeAll(async () => {
     drainMs: 10,
     log: () => {},
     ens: { store, parent: "oddsville.eth", writes: true, perHour: 100, everyMs: 10 },
+    uniswap: { venue, contracts: { odd: "0xodd", hook: "0xhook" }, everyMs: 10 },
     ask: {
       scenario: heroScenario().scenario,
       facilitator: fakeFacilitator().client,
@@ -142,6 +155,13 @@ describe("world service", () => {
     expect(body).toMatchObject({ parent: "oddsville.eth", writes: true });
     expect(body.residents).toContainEqual(expect.objectContaining({ id: "mara", name: "mara.oddsville.eth", profile: "https://sepolia.app.ens.domains/mara.oddsville.eth" }));
     await expect.poll(async () => (await listProofLinks(scratch.db)).some((l) => l.network === "sepolia")).toBe(true);
+  });
+
+  it("keeps the pools in step with the markets and shows their prices", async () => {
+    await expect.poll(() => synced.length, { timeout: 5000 }).toBeGreaterThan(0);
+    const body = (await (await get("/uniswap")).json()) as { hook: string; prices: Record<string, number> };
+    expect(body).toMatchObject({ hook: "0xhook", prices: { "m-1": 0.64 } });
+    expect(Snapshot.parse(await (await get("/snapshot")).json()).prices).toEqual({ "m-1": 0.64 });
   });
 
   it("answers unknown paths with 404", async () => {

@@ -17,7 +17,7 @@ For each resident listed, choose exactly one action:
 {"type":"talk","to":RESIDENT_ID,"text":SPEECH} speaks to someone who is here with them, in at most 200 characters.
 {"type":"work"} works a paid shift, only at their own workplace.
 {"type":"buy","item":ITEM} buys something where it is sold: ${goods}.
-{"type":"trade","marketId":ID,"side":"yes" or "no","amount":NUMBER} bets on an open market.
+{"type":"trade","marketId":ID,"side":"yes" or "no","amount":NUMBER} bets on an open market on its Uniswap pool: YES spends up to 20 dollars on shares and pushes the odds up, NO sells up to 20 shares and pushes them down.
 {"type":"idle"} does nothing.
 Rules: during a work block, stay at work or talk to people there unless there is a real reason to leave. Secrets stay secret unless the resident has a reason to tell. Do not repeat what was already said. Write plain sentences without long dashes.
 Reply as {"actions":[{"residentId":ID,"action":ACTION}]} with one entry for each resident listed.`;

@@ -58,7 +58,7 @@ export function describeEvent(event: WorldEvent, names: Names): string {
     case "market_resolved":
       return `A market resolved ${event.outcome.toUpperCase()}`;
     case "trade_executed":
-      return `${who(event.residentId)} bought ${event.side.toUpperCase()}`;
+      return `${who(event.residentId)} bought ${event.side.toUpperCase()} on Uniswap, now ${percent(event.priceAfter)}`;
   }
 }
 

@@ -354,6 +354,22 @@ p {
   background: var(--ink);
 }
 
+a.market-card {
+  color: inherit;
+  text-decoration: none;
+  transition: transform 160ms var(--ease-out);
+}
+
+a.market-card:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a.market-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
 .market-card[data-status="resolved"] {
   background: #f1f2f7;
 }

@@ -1,6 +1,6 @@
 import { WorldEvent } from "@oddsville/shared";
 import { describe, expect, it } from "vitest";
-import { createWorld, recordPaidAnswer } from "./index";
+import { createWorld, openMarket, recordPaidAnswer, recordTrade } from "./index";
 import { testConfig } from "./testing/fixtures";
 
 const answer = { residentId: "dev", questionId: "q-1", commitment: "a".repeat(64) };
@@ -17,5 +17,31 @@ describe("recordPaidAnswer", () => {
 
   it("refuses an unknown resident", () => {
     expect(() => recordPaidAnswer(createWorld(testConfig()), { ...answer, residentId: "ghost" })).toThrow();
+  });
+});
+
+describe("recordTrade", () => {
+  const template = {
+    condition: { kind: "business_open" as const, residentId: "mara", day: 3 },
+    question: "Will Mara's bakery open by Day 3?",
+    subjects: ["mara"],
+    closeDay: 3,
+    headline: "Bakery watch",
+    openingProbability: 0.7,
+  };
+  const trade = { residentId: "dev", side: "no" as const, amount: 10, priceAfter: 0.64, txRef: "0xabc" };
+
+  it("records a trade on a market's pool as a public event", () => {
+    const { world } = openMarket(createWorld(testConfig()), template);
+    const marketId = world.markets[0]?.id ?? "";
+    const result = recordTrade(world, { ...trade, marketId });
+    expect(result.events).toMatchObject([{ type: "trade_executed", marketId, ...trade }]);
+    expect(WorldEvent.safeParse(result.events[0]).success).toBe(true);
+  });
+
+  it("refuses unknown residents and markets", () => {
+    const { world } = openMarket(createWorld(testConfig()), template);
+    expect(() => recordTrade(world, { ...trade, marketId: "m-9" })).toThrow();
+    expect(() => recordTrade(world, { ...trade, residentId: "ghost", marketId: world.markets[0]?.id ?? "" })).toThrow();
   });
 });

@@ -12,6 +12,7 @@ type Props = {
   resident: PublicResident;
   names: Record<string, string>;
   markets: Market[];
+  prices: Record<string, number>;
   talks: Talk[];
   ens: EnsResident | undefined;
   ensParent: string | null;
@@ -32,7 +33,7 @@ const PROMPTS: Record<string, string> = {
 };
 
 export function ResidentPanel(props: Props) {
-  const { resident, names, markets, talks, ens, ensParent, price, asked, onAsked, onClose } = props;
+  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
   const ensName = ensParent ? `${resident.id}.${ensParent}` : null;
@@ -90,7 +91,7 @@ export function ResidentPanel(props: Props) {
         ) : (
           <ul className="odds-list">
             {about.map((m) => {
-              const yes = m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : m.openingProbability;
+              const yes = m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : (prices[m.id] ?? m.openingProbability);
               return (
                 <li key={m.id}>
                   <span>{m.question}</span>

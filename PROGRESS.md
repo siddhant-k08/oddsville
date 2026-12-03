@@ -18,6 +18,6 @@
 - [x] R13 Web town (checkpoint: awaiting user review)
 
 ## Day 3: Uniswap, ship
-- [ ] R14 Uniswap v4 pool and hook
+- [x] R14 Uniswap v4 pools with MarketClosed hook (rehearsal proved; first agent trade comes from the live town)
 - [ ] R15 Final deploy and outside payers
 - [ ] R16 Submission

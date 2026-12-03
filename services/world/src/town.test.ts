@@ -1,6 +1,6 @@
 import { insertEvents, readEvents } from "@oddsville/db";
 import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
-import { heroScenario } from "@oddsville/engine";
+import { heroScenario, type Effect } from "@oddsville/engine";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { everyone, fakeBrain } from "./testing/fake";
@@ -150,7 +150,31 @@ describe("town and ENS", () => {
       rival: false,
       businessOpen: false,
       answers: [],
+      prices: {},
     });
     await town.step();
+  });
+});
+
+describe("town and Uniswap", () => {
+  it("hands trades to the pools, records confirmed ones, and reports pool prices", async () => {
+    const decided: Effect[] = [];
+    const fake = fakeBrain(everyone({ type: "trade", marketId: "m-1", side: "no", amount: 10 }));
+    const town = await openTown({
+      db: scratch.db,
+      config,
+      brain: fake.brain,
+      gazette: scenario,
+      prices: () => ({ "m-1": 0.62 }),
+      onTrade: (effect) => decided.push(effect),
+    });
+    for (let i = 0; i < 24 && decided.length === 0; i++) {
+      await town.step();
+      await town.idle();
+    }
+    expect(decided[0]).toMatchObject({ type: "trade", marketId: "m-1", side: "no", amount: 10 });
+    const events = await town.recordTrade({ residentId: "dev", marketId: "m-1", side: "no", amount: 10, priceAfter: 0.62, txRef: "0xabc" });
+    expect(events).toMatchObject([{ type: "trade_executed", residentId: "dev", priceAfter: 0.62, txRef: "0xabc" }]);
+    expect((await town.facts())[0]?.prices).toEqual({ "m-1": 0.62 });
   });
 });

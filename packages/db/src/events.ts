@@ -1,5 +1,5 @@
 import { WorldEvent, type WorldEventType } from "@oddsville/shared";
-import { asc, desc, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { events } from "./schema";
 
@@ -56,4 +56,14 @@ export async function recentEvents(db: Db, types: WorldEventType[], limit: numbe
 export async function hasEvents(db: Db): Promise<boolean> {
   const rows = await db.select({ position: events.position }).from(events).limit(1);
   return rows.length > 0;
+}
+
+/** When Hedera confirmed that a market closed, if it has. */
+export async function closingConsensus(db: Db, marketId: string): Promise<string | undefined> {
+  const rows = await db
+    .select()
+    .from(events)
+    .where(and(eq(events.type, "market_closed"), isNotNull(events.consensusTimestamp), sql`${events.payload}->>'marketId' = ${marketId}`))
+    .limit(1);
+  return rows[0]?.consensusTimestamp ?? undefined;
 }

@@ -1,6 +1,7 @@
 import { llmFromEnv } from "@oddsville/agents";
-import { ensStore, loadDeployment } from "@oddsville/ens";
-import { openDb } from "@oddsville/db";
+import { addProofLink, loadState, openDb, saveState } from "@oddsville/db";
+import { asKey, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
+import { createVenue, loadDeployment as loadPoolContracts } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
@@ -87,6 +88,26 @@ function records() {
 }
 const ens = records();
 
+/** Markets on Uniswap v4. Only the deployed town writes there, like ENS. */
+async function markets() {
+  const { odd, hook } = loadPoolContracts();
+  const { SEPOLIA_RPC_URL: rpcUrl, SEPOLIA_DEPLOYER_KEY: key, ENS_AGENT_SEED: seed } = process.env;
+  if (process.env.UNISWAP_WRITE !== "true" || !odd || !hook || !rpcUrl || !key || !seed) return undefined;
+  const venue = await createVenue({
+    rpcUrl,
+    deployment: { odd, hook },
+    townKey: asKey(key),
+    seed: asKey(seed),
+    residents: town.personas.map((p) => p.id),
+    load: () => loadState(database.db, "uniswap.pools"),
+    save: (pools) => saveState(database.db, "uniswap.pools", pools),
+    log,
+    onProof: ({ feature, hash }) => addProofLink(database.db, { feature, network: "sepolia", ref: hash, url: etherscanTx(hash) }),
+  });
+  return { venue, contracts: { odd, hook } };
+}
+const uniswap = await markets();
+
 // The built web app, when there is one, is served from the same address.
 const webDist = process.env.WEB_DIST || fileURLToPath(new URL("../../../apps/web/dist", import.meta.url));
 const web = existsSync(webDist) ? webDist : undefined;
@@ -103,12 +124,14 @@ const service = await startService({
   ...(ask ? { ask } : {}),
   ...(ens ? { ens } : {}),
   ...(web ? { web } : {}),
+  ...(uniswap ? { uniswap } : {}),
   log,
 });
 log(`world service on port ${service.port}, ${config.mode} clock, topics ${topics.world} and ${topics.receipts}`);
 log(ask ? `paid questions: ${ask.priceLabel} to ${ask.payTo}` : "paid questions are off: X402_PAY_TO is not set");
 log(web ? `web app from ${web}` : "no web app built: run pnpm web:build");
 log(ens ? `ens: ${ens.parent}, ${ens.writes ? "writing and reading records" : "reading records only"}` : "ens is off");
+log(uniswap ? `uniswap: markets trade on v4 pools with hook ${uniswap.contracts.hook}` : "uniswap is off");
 log(ask?.broker ? `broker trading from ${ask.broker.accountId}, ledger ${topics.ledger}` : "no broker account is configured");
 
 async function stop(signal: string) {

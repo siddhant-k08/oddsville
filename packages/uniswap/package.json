@@ -1,0 +1,17 @@
+{
+  "name": "@oddsville/uniswap",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oddsville/ens": "workspace:*",
+    "@oddsville/shared": "workspace:*",
+    "viem": "2.58.8",
+    "zod": "4.6.7"
+  }
+}
