@@ -39,15 +39,24 @@ export async function settledCount(db: Db, residentId: string): Promise<number> 
   return row?.total ?? 0;
 }
 
-/** Paid-for answers about these residents that have not been opened yet. */
-export async function unrevealedReceipts(db: Db, residentIds: string[]): Promise<Receipt[]> {
-  if (residentIds.length === 0) return [];
+/** Paid-for answers that have not been opened yet, optionally only those about some residents. */
+export async function unrevealedReceipts(db: Db, residentIds?: string[]): Promise<Receipt[]> {
+  if (residentIds?.length === 0) return [];
+  const about = residentIds ? inArray(receipts.residentId, residentIds) : undefined;
   return db
     .select()
     .from(receipts)
-    .where(and(inArray(receipts.residentId, residentIds), isNotNull(receipts.settledAt), isNull(receipts.revealedAt)))
+    .where(and(about, isNotNull(receipts.settledAt), isNull(receipts.revealedAt)))
     .orderBy(asc(receipts.createdAt));
 }
+
+/** How each answer that is now public was given. */
+export const revealedAnswers = (db: Db) =>
+  db
+    .select({ residentId: receipts.residentId, mode: receipts.mode })
+    .from(receipts)
+    .where(isNotNull(receipts.revealedAt))
+    .orderBy(asc(receipts.createdAt));
 
 export async function markRevealed(db: Db, questionIds: string[]): Promise<void> {
   if (questionIds.length === 0) return;

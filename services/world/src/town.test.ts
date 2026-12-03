@@ -17,7 +17,7 @@ beforeEach(async () => {
   await scratch.reset();
 });
 
-const { config } = heroScenario();
+const { config, scenario } = heroScenario();
 const open = (fake = fakeBrain()) => openTown({ db: scratch.db, config, brain: fake.brain });
 const TO_SEVEN = 6; // ticks from 06:00 to 07:00, when the first resident wakes
 
@@ -124,5 +124,33 @@ describe("town and paid answers", () => {
     const restarted = await open(fake);
     await restarted.consider("dev", "What did you say?", "0.10 USDC");
     expect(fake.provider.requests[0]?.prompt).toContain("You answered.");
+  });
+});
+
+describe("town and ENS", () => {
+  it("has residents think with the odds read from ENS", async () => {
+    const fake = fakeBrain(() => '{"mode":"truth","text":"Yes."}');
+    const town = await openTown({ db: scratch.db, config, brain: fake.brain, gazette: scenario, odds: () => ({ "m-1": 0.35 }) });
+    for (let i = 0; i < 12; i++) {
+      await town.step();
+      await town.idle();
+    }
+    await town.consider("dev", "Well?", "0.10 USDC");
+    expect(fake.provider.requests.at(-1)?.prompt).toContain("35% yes");
+  });
+
+  it("reports what a resident's records are made of", async () => {
+    const town = await open();
+    const facts = await town.facts();
+    expect(facts).toHaveLength(6);
+    expect(facts.find((f) => f.residentId === "mara")).toEqual({
+      residentId: "mara",
+      money: 90,
+      markets: [],
+      rival: false,
+      businessOpen: false,
+      answers: [],
+    });
+    await town.step();
   });
 });

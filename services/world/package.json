@@ -13,6 +13,7 @@
     "@oddsville/agents": "workspace:*",
     "@oddsville/db": "workspace:*",
     "@oddsville/engine": "workspace:*",
+    "@oddsville/ens": "workspace:*",
     "@oddsville/hedera": "workspace:*",
     "@oddsville/shared": "workspace:*",
     "@x402/core": "2.33.0",

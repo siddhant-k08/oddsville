@@ -1,5 +1,6 @@
 import { addProofLink, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
+import { createKeeper, ensProfile, etherscanTx, type Keeper, type RecordStore } from "@oddsville/ens";
 import { createDrainer, hashscanTopic, NETWORK, type Balances, type Submit, type TopicIds } from "@oddsville/hedera";
 import type { WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
@@ -17,6 +18,7 @@ import { groupLog } from "./view";
 const LOG_ROWS = 100;
 const GRACE_MS = 2000;
 const BROKER_MS = 30_000;
+const ENS_MS = 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Most demo questions paid in an hour, whoever asks. */
 const DEMO_OVERALL = 60;
@@ -45,6 +47,8 @@ type Options = {
   drainMs?: number;
   /** Turns the Gazette on. */
   gazette?: Scenario;
+  /** Residents' records on ENS. They think with the odds read from there. */
+  ens?: { store: RecordStore; parent: string; writes: boolean; perHour: number; everyMs?: number };
   /** Paid questions. Left out, the town runs without them. */
   ask?: AskOptions;
   log: (message: string) => void;
@@ -54,10 +58,21 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ask, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, log } = options;
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
-  const town = await openTown({ db, config, brain, log, onNews: publish, ...(gazette ? { gazette } : {}) });
+  let keeper: Keeper | undefined;
+  const odds = () => keeper?.odds() ?? {};
+  const town = await openTown({ db, config, brain, log, odds, onNews: publish, ...(gazette ? { gazette } : {}) });
+  if (ens) {
+    keeper = createKeeper({
+      store: ens.store,
+      facts: town.facts,
+      perHour: ens.perHour,
+      log,
+      onWrite: (_residentId, hash) => addProofLink(db, { feature: "ens_record", network: "sepolia", ref: hash, url: etherscanTx(hash) }),
+    });
+  }
   for (const topicId of [topics.world, topics.receipts, ...(topics.ledger ? [topics.ledger] : [])]) {
     await addProofLink(db, { feature: "hcs_topic", network: NETWORK, ref: topicId, url: hashscanTopic(topicId) });
   }
@@ -107,12 +122,40 @@ export async function startService(options: Options) {
     }
   }
 
+  function mountEns(app: Hono, { parent, writes }: NonNullable<Options["ens"]>) {
+    app.get("/ens", (c) =>
+      c.json({
+        parent,
+        writes,
+        residents: town.view().residents.map(({ id }) => {
+          const name = `${id}.${parent}`;
+          return { id, name, profile: ensProfile(name), records: keeper?.records(id) ?? {} };
+        }),
+      }),
+    );
+  }
+
   const server: Awaited<ReturnType<typeof startServer>> = await startServer({
     port,
     health,
     snapshot: async () => ({ ...view(), log: await readLog() }),
-    ...(ask ? { mount: (app: Hono) => mountPaid(app, ask) } : {}),
+    mount: (app: Hono) => {
+      if (ask) mountPaid(app, ask);
+      if (ens) mountEns(app, ens);
+    },
   });
+
+  // Sepolia is slow, so records are written and read on their own clock.
+  const records = ens
+    ? createLoop({
+        delayMs: () => ens.everyMs ?? ENS_MS,
+        run: async () => {
+          if (ens.writes) await keeper?.sync();
+          await keeper?.readOdds();
+        },
+        onError: (e) => log(`ens: ${describeError(e)}`),
+      })
+    : undefined;
 
   const trader = broker
     ? createLoop({ run: broker.buyTip, delayMs: () => BROKER_MS, onError: (e) => log(`broker: ${describeError(e)}`) })
@@ -150,7 +193,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), records?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

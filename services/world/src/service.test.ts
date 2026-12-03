@@ -8,10 +8,19 @@ import WebSocket from "ws";
 import { startService, type Service } from "./service";
 import { fakeBrain } from "./testing/fake";
 import { fakeFacilitator } from "./testing/x402";
+import type { RecordStore } from "@oddsville/ens";
 
 let scratch: ScratchDb;
 let service: Service;
 let sequence = 0;
+const records = new Map<string, Record<string, string>>();
+const store: RecordStore = {
+  read: async (id) => ({ ...records.get(id) }),
+  write: async (id, _as, next) => {
+    records.set(id, { ...records.get(id), ...next });
+    return "0xabc";
+  },
+};
 
 const submit: Submit = async () => {
   sequence++;
@@ -30,6 +39,7 @@ beforeAll(async () => {
     tickMs: 10,
     drainMs: 10,
     log: () => {},
+    ens: { store, parent: "oddsville.eth", writes: true, perHour: 100, everyMs: 10 },
     ask: {
       scenario: heroScenario().scenario,
       facilitator: fakeFacilitator().client,
@@ -119,6 +129,14 @@ describe("world service", () => {
     const response = await get("/");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ name: "oddsville world", health: "/health", snapshot: "/snapshot" });
+  });
+
+  it("keeps residents' ENS records and shows where to find them", async () => {
+    await expect.poll(() => records.get("mara")?.["oddsville.mood"], { timeout: 5000 }).toBeTruthy();
+    const body = (await (await get("/ens")).json()) as { residents: unknown[] };
+    expect(body).toMatchObject({ parent: "oddsville.eth", writes: true });
+    expect(body.residents).toContainEqual(expect.objectContaining({ id: "mara", name: "mara.oddsville.eth", profile: "https://sepolia.app.ens.domains/mara.oddsville.eth" }));
+    await expect.poll(async () => (await listProofLinks(scratch.db)).some((l) => l.network === "sepolia")).toBe(true);
   });
 
   it("answers unknown paths with 404", async () => {

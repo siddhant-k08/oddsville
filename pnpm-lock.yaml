@@ -243,6 +243,27 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
+  packages/ens:
+    dependencies:
+      '@oddsville/db':
+        specifier: workspace:*
+        version: link:../db
+      '@oddsville/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@oddsville/hedera':
+        specifier: workspace:*
+        version: link:../hedera
+      '@oddsville/shared':
+        specifier: workspace:*
+        version: link:../shared
+      viem:
+        specifier: 2.58.8
+        version: 2.58.8(typescript@6.0.3)(zod@4.6.7)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   packages/hedera:
     dependencies:
       '@hiero-ledger/sdk':
@@ -278,6 +299,9 @@ importers:
       '@oddsville/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@oddsville/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@oddsville/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -2828,7 +2852,7 @@ snapshots:
 
   '@scure/bip32@1.7.0':
     dependencies:
-      '@noble/curves': 1.9.7
+      '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
       '@scure/base': 1.2.6
 

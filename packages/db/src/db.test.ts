@@ -25,6 +25,7 @@ import {
   insertLedger,
   markRevealed,
   readLedger,
+  revealedAnswers,
   readEvents,
   recentEvents,
   unrevealedReceipts,
@@ -214,7 +215,10 @@ describe("reveals", () => {
     await settleReceipt(scratch.db, "q-1", paid);
     await settleReceipt(scratch.db, "q-3", paid);
     expect((await unrevealedReceipts(scratch.db, ["dev", "mara"])).map((r) => r.questionId)).toEqual(["q-1"]);
+    expect((await unrevealedReceipts(scratch.db)).map((r) => r.questionId)).toEqual(["q-1", "q-3"]);
+    expect(await revealedAnswers(scratch.db)).toEqual([]);
     await markRevealed(scratch.db, ["q-1"]);
+    expect(await revealedAnswers(scratch.db)).toEqual([{ residentId: "dev", mode: "lie" }]);
     expect(await unrevealedReceipts(scratch.db, ["dev"])).toEqual([]);
     expect(await unrevealedReceipts(scratch.db, [])).toEqual([]);
   });

@@ -28,7 +28,16 @@ services:
       # Without this the broker is off and everything else still runs.
       - key: BROKER_KEY
         sync: false
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      - key: SEPOLIA_DEPLOYER_KEY
+        sync: false
+      - key: ENS_AGENT_SEED
+        sync: false
       # Settings
+      # Only this town writes the ENS records. Local runs read them.
+      - key: ENS_WRITE
+        value: "true"
       - key: CLOCK_MODE
         value: live
       - key: LLM_ROUTINE_MODELS

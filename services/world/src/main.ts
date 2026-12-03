@@ -1,4 +1,5 @@
 import { llmFromEnv } from "@oddsville/agents";
+import { ensStore, loadDeployment } from "@oddsville/ens";
 import { openDb } from "@oddsville/db";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
@@ -8,10 +9,13 @@ import { askConfig } from "./ask/config";
 import { hederaPayer } from "./ask/demo";
 import { worldConfig } from "./config";
 import { maxPrice } from "./broker/pricing";
+import { ensConfig } from "./ens";
 import { becomeLeader } from "./lease";
 import { startService, type AskOptions } from "./service";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
+/** Gas is test ETH, but a resident should not be able to burn it all in an hour. */
+const WRITES_PER_HOUR = 6;
 
 const config = worldConfig(process.env);
 const hedera = hederaConfig(process.env);
@@ -73,6 +77,14 @@ function paidQuestions(): AskOptions | undefined {
 }
 const ask = paidQuestions();
 
+function records() {
+  const settings = ensConfig(process.env, loadDeployment());
+  if (!settings) return undefined;
+  const { parent } = settings.deployment;
+  return { store: ensStore(settings), parent, writes: settings.signers !== undefined, perHour: WRITES_PER_HOUR };
+}
+const ens = records();
+
 const service = await startService({
   db: database.db,
   config: town,
@@ -83,10 +95,12 @@ const service = await startService({
   tickMs: config.tickMs ?? TICK_MS[config.mode],
   gazette: scenario,
   ...(ask ? { ask } : {}),
+  ...(ens ? { ens } : {}),
   log,
 });
 log(`world service on port ${service.port}, ${config.mode} clock, topics ${topics.world} and ${topics.receipts}`);
 log(ask ? `paid questions: ${ask.priceLabel} to ${ask.payTo}` : "paid questions are off: X402_PAY_TO is not set");
+log(ens ? `ens: ${ens.parent}, ${ens.writes ? "writing and reading records" : "reading records only"}` : "ens is off");
 log(ask?.broker ? `broker trading from ${ask.broker.accountId}, ledger ${topics.ledger}` : "no broker account is configured");
 
 async function stop(signal: string) {

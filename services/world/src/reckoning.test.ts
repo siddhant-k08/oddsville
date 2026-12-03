@@ -74,6 +74,28 @@ describe("the Gazette", () => {
   });
 });
 
+describe("answers nobody is betting on", () => {
+  const revealedOn = async (questionId: string) =>
+    (await events()).find((e) => e.type === "receipt_revealed" && e.questionId === questionId)?.day;
+
+  it("are opened at the end of the following day", async () => {
+    const town = await openTown({ db: scratch.db, config, brain: fakeBrain().brain });
+    await paidAnswer("q-wren", "wren");
+    await steps(town, TICKS_PER_DAY - 36); // to the start of day 2
+    expect(await revealedOn("q-wren")).toBeUndefined();
+    await steps(town, TICKS_PER_DAY);
+    expect(await revealedOn("q-wren")).toBe(3);
+  });
+
+  it("wait for a market that was already running about the resident", async () => {
+    const town = await open();
+    await steps(town, TO_EIGHT);
+    await paidAnswer("q-dev", "dev");
+    await steps(town, 2 * TICKS_PER_DAY); // into day 3, while the bakery is still open
+    expect(await revealedOn("q-dev")).toBeUndefined();
+  });
+});
+
 describe("the Reckoning", () => {
   it("resolves the bakery market by code and opens the receipts of those it was about", async () => {
     const town = await open();

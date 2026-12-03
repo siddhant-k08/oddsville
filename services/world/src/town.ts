@@ -16,13 +16,23 @@ import {
   type Budget,
   type Llm,
 } from "@oddsville/agents";
-import { hasEvents, loadState, markRevealed, recentEvents, saveState, unrevealedReceipts, type Db } from "@oddsville/db";
+import {
+  hasEvents,
+  loadState,
+  markRevealed,
+  recentEvents,
+  revealedAnswers,
+  saveState,
+  unrevealedReceipts,
+  type Db,
+} from "@oddsville/db";
 import {
   createWorld,
   findResident,
   openMarket,
   recordPaidAnswer,
   recordReveals,
+  relationshipOf,
   tick,
   World,
   type Decisions,
@@ -31,6 +41,7 @@ import {
   type WorldConfig,
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
+import type { TownFacts } from "@oddsville/ens";
 import type { WorldEvent } from "@oddsville/shared";
 import { z } from "zod";
 import { publicView } from "./view";
@@ -49,6 +60,8 @@ type Options = {
   brain: Brain;
   /** Turns the Gazette on, with the scenario's seeded first market. */
   gazette?: Scenario;
+  /** YES price by market id, as residents read it from ENS. */
+  odds?: () => Record<string, number>;
   /** Events that happen between ticks, such as a new market. */
   onNews?: (events: WorldEvent[]) => void;
   log?: (message: string) => void;
@@ -68,7 +81,7 @@ async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Save
  * The running town. A step is one tick, saved together with its events or not at all.
  * Model calls run alongside and their decisions join a later tick, so a step never waits.
  */
-export async function openTown({ db, config, brain, gazette, onNews, log = () => {} }: Options) {
+export async function openTown({ db, config, brain, gazette, odds = () => ({}), onNews, log = () => {} }: Options) {
   const saved = await restore(db, config);
   const { llm, budget } = brain(saved.usage);
   let { world, minds } = saved;
@@ -97,7 +110,7 @@ export async function openTown({ db, config, brain, gazette, onNews, log = () =>
   }
 
   function think(ids: string[]) {
-    thinking = townTurn(llm, world, minds, ids)
+    thinking = townTurn(llm, world, minds, ids, odds())
       .then((turn) => {
         if (turn.ok) {
           turns.ok++;
@@ -118,17 +131,21 @@ export async function openTown({ db, config, brain, gazette, onNews, log = () =>
   /**
    * When markets resolve, paid answers about their subjects are opened. An answer stays sealed
    * while any market that was already running about that resident is still undecided, so a
-   * shorter market cannot give away what people are still betting on.
+   * shorter market cannot give away what people are still betting on. An answer nobody is
+   * betting on is opened at the end of the following day, so none stays sealed for good.
    */
   async function reckon(after: World, events: WorldEvent[]) {
-    const subjects = events.flatMap((event) =>
-      event.type === "market_resolved" ? (after.markets.find((m) => m.id === event.marketId)?.subjects ?? []) : [],
+    const subjects = new Set(
+      events.flatMap((event) =>
+        event.type === "market_resolved" ? (after.markets.find((m) => m.id === event.marketId)?.subjects ?? []) : [],
+      ),
     );
-    const sealed = (await unrevealedReceipts(db, [...new Set(subjects)])).filter(
-      (receipt) =>
-        !after.markets.some(
-          (m) => m.status === "open" && m.subjects.includes(receipt.residentId) && (m.openedDay ?? 0) <= receipt.askedDay,
-        ),
+    const newDay = after.clock.minute === 0;
+    if (subjects.size === 0 && !newDay) return { world: after, events, revealed: [] };
+    const sealed = (await unrevealedReceipts(db)).filter(
+      ({ residentId, askedDay }) =>
+        !after.markets.some((m) => m.status === "open" && m.subjects.includes(residentId) && (m.openedDay ?? 0) <= askedDay) &&
+        (subjects.has(residentId) || (newDay && askedDay <= after.clock.day - 2)),
     );
     const opened = recordReveals(
       after,
@@ -204,7 +221,7 @@ export async function openTown({ db, config, brain, gazette, onNews, log = () =>
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>
-      answerQuestion(llm, { world, state: minds, residentId, question, price, script }),
+      answerQuestion(llm, { world, state: minds, residentId, question, price, script, odds: odds() }),
     /** Once an answer is paid for, it becomes part of the town and of the resident's memory. */
     recordPaidAnswer: ({ note, ...answer }: { residentId: string; questionId: string; commitment: string; note: string }) =>
       exclusive(async () => {
@@ -213,6 +230,20 @@ export async function openTown({ db, config, brain, gazette, onNews, log = () =>
         await commit(result.world, remember(heard, answer.residentId, result.world.clock, note), result.events);
         return result.events;
       }),
+    /** What each resident's public records are made of. */
+    async facts(): Promise<TownFacts[]> {
+      const revealed = await revealedAnswers(db);
+      return world.residents.map(({ persona, money }) => ({
+        residentId: persona.id,
+        money,
+        markets: structuredClone(world.markets),
+        rival: persona.relationships.some(
+          (r) => r.status !== "rivals" && relationshipOf(world, persona.id, r.residentId) === "rivals",
+        ),
+        businessOpen: world.businesses.some((b) => b.ownerId === persona.id && b.open),
+        answers: revealed.filter((r) => r.residentId === persona.id).map((r) => r.mode),
+      }));
+    },
     /** Something one resident learned off the record. */
     remember: (residentId: string, note: string) =>
       exclusive(() => commit(world, remember(minds, residentId, world.clock, note), [])),

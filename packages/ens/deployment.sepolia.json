@@ -1,0 +1,45 @@
+{
+  "parent": "oddsville.eth",
+  "registered": true,
+  "linked": true,
+  "residents": {
+    "mara": {
+      "wallet": "0xb6193fE43554f7a934EF6fdE963cDE8499F2F693",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x327476F1CC68245bB8a1bCf15b290cDF8A09BbC1"
+    },
+    "dev": {
+      "wallet": "0x326ec0e21eD22caA7e67ea6650758132a9C4e06e",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x94257FA35647CbD5A504BAa829483b87B5fCAc4f"
+    },
+    "priya": {
+      "wallet": "0x0950DB21ced338DF6CC4C4841633d13A1Be333Ec",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x4cd5b5bBbb7067B485a99B500753ce0D7d722094"
+    },
+    "wren": {
+      "wallet": "0x209fB2031912690eD7B97C65B660F37b290e8854",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x8498244268b05e77119B57F853d6d3b5C4adDc59"
+    },
+    "juno": {
+      "wallet": "0x37C093A44e5BC001D80bf4643bf8F27c081a074C",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x564f36EE310Dec8C1C65C48655E4e475D140A578"
+    },
+    "hollis": {
+      "wallet": "0x490Ed774F5E9804bd53F618d39E329c145b0845f",
+      "subname": true,
+      "granted": true,
+      "resolver": "0x83e044A503979c7e75dD9cBfE12e95Afe784e074"
+    }
+  },
+  "userRegistry": "0xb18D6aEc150E04eA7caF4Fc3711Fd2B7662c82aA",
+  "parentResolver": "0x2412b92bF2ab4852c41711c29f1ACceC9661d941"
+}
