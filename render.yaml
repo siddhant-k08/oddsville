@@ -5,7 +5,8 @@ services:
     name: oddsville-world
     runtime: node
     plan: free
-    region: singapore
+    # A US region: Google refused Gemini API calls from the Singapore servers.
+    region: oregon
     buildCommand: npx --yes pnpm@12.21.0 install --frozen-lockfile --prod=false
     # Node runs directly, so the stop signal reaches the town.
     startCommand: node --import tsx services/world/src/main.ts
