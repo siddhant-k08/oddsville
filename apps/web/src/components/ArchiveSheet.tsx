@@ -26,7 +26,7 @@ export function ArchiveSheet({ markets, onMarket, onClose }: Props) {
           </svg>
         </button>
       </header>
-      <p className="quiet">Settled by code from what happened in town.</p>
+      <p className="quiet">Settled by code from what happened in town. Void ones were called off.</p>
       {markets.length === 0 ? (
         <p className="quiet">Nothing has resolved yet.</p>
       ) : (
@@ -37,12 +37,12 @@ export function ArchiveSheet({ markets, onMarket, onClose }: Props) {
                 <span className="archive-text">
                   <strong>{m.question}</strong>
                   <span>
-                    Closed Day {m.closeDay}
+                    {m.cancelled ? "Called off" : `Closed Day ${m.closeDay}`}
                     {m.suggestedBy ? `, suggested by ${m.suggestedBy.name}` : ""}
                   </span>
                 </span>
-                <span className="archive-outcome" data-outcome={m.outcome}>
-                  {m.outcome?.toUpperCase()}
+                <span className="archive-outcome" data-outcome={m.cancelled ? "void" : m.outcome}>
+                  {m.cancelled ? "Void" : m.outcome?.toUpperCase()}
                 </span>
               </button>
             </li>

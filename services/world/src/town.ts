@@ -40,6 +40,9 @@ import {
   suggestionTemplate,
   moveIn as arrive,
   moveInRefusal,
+  cancelMarket,
+  renameVisitor,
+  sendAway,
   tick,
   World,
   type Decisions,
@@ -267,6 +270,21 @@ export async function openTown(options: Options) {
     });
   }
 
+  /** One admin or visitor change made from outside the tick, saved and pushed out like any news. */
+  function change(apply: (current: World) => { world: World; events: WorldEvent[] }): Promise<{ ok: true } | { ok: false; reason: string }> {
+    return exclusive(async () => {
+      let result: { world: World; events: WorldEvent[] };
+      try {
+        result = apply(world);
+      } catch (error) {
+        return { ok: false as const, reason: error instanceof Error ? error.message : String(error) };
+      }
+      await commit(result.world, observe(minds, result.world, result.events), result.events);
+      onNews?.(result.events);
+      return { ok: true as const };
+    });
+  }
+
   async function step() {
     const decisions = pending;
     pending = {};
@@ -301,6 +319,14 @@ export async function openTown(options: Options) {
     step: () => exclusive(step),
     suggest,
     moveIn,
+    sendAway: (residentId: string) => change((current) => sendAway(current, residentId)),
+    cancelMarket: (marketId: string) => change((current) => cancelMarket(current, marketId)),
+    renameVisitor: (address: string, name: string) => change((current) => renameVisitor(current, address, name)),
+    /** Every newcomer in town, with who brought them. */
+    newcomers: () =>
+      world.residents.flatMap(({ persona, newcomer }) =>
+        newcomer ? [{ id: persona.id, name: persona.name, job: persona.job, by: newcomer.by, leaving: Boolean(newcomer.leaving) }] : [],
+      ),
     whisper,
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */

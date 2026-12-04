@@ -51,6 +51,8 @@ export async function startServer({ port, snapshot, health, mount, web }: Option
   app.get("/snapshot", async (c) => c.json(await snapshot()));
   mount?.(app);
   if (web) {
+    // The moderation page is the same web app; it picks its screen from the address.
+    app.get("/admin", serveStatic({ root: web, path: "index.html", onFound: (_path, c) => c.header("cache-control", "no-cache") }));
     app.use(
       "/*",
       serveStatic({

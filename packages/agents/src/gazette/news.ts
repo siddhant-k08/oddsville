@@ -36,6 +36,8 @@ export function newsLine(world: World, event: WorldEvent): string {
         return event.market.suggestedBy
           ? `A visitor, ${event.market.suggestedBy.name}, had a market opened: ${event.market.question}`
           : `A market opened: ${event.market.question}`;
+      case "market_closed":
+        return event.cancelled ? `A market was called off: ${question(event.marketId)}` : `A market closed: ${question(event.marketId)}`;
       case "market_resolved":
         return `A market resolved ${event.outcome}: ${question(event.marketId)}`;
       case "paid_answer":

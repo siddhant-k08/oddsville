@@ -547,6 +547,96 @@ button.archive-card {
   background: var(--green);
 }
 
+/* ---- admin page ---- */
+
+.admin {
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px 16px 48px;
+  background: var(--mist);
+}
+
+.admin > * {
+  max-width: 640px;
+  margin-inline: auto;
+}
+
+.admin h1 {
+  font-size: 28px;
+}
+
+.admin h2 {
+  margin-top: 26px;
+  font-size: 19px;
+}
+
+.admin form {
+  margin-top: 14px;
+}
+
+.admin label {
+  display: block;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.admin ul {
+  list-style: none;
+  margin: 6px auto 0;
+  padding: 0;
+}
+
+.admin li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 2px dashed var(--line);
+  font-size: 14px;
+}
+
+.admin li > span {
+  flex: 1 1 220px;
+}
+
+.admin li .text-field {
+  flex: 1 1 160px;
+  width: auto;
+  margin-top: 0;
+}
+
+.admin-act {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  font-family: var(--display);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), background-color 160ms ease, color 160ms ease;
+}
+
+.admin-act:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.admin-act[data-armed="true"] {
+  background: var(--red);
+  color: #fff;
+}
+
+.admin-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.archive-outcome[data-outcome="void"] {
+  background: var(--muted);
+}
+
 /* ---- move-in sheet ---- */
 
 .panel-by {

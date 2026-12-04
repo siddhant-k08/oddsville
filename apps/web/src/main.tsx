@@ -5,6 +5,7 @@ import "@fontsource/fredoka/600.css";
 import "@fontsource/fredoka/700.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Admin } from "./Admin";
 import { App } from "./App";
 import "./styles.css";
 
@@ -18,7 +19,13 @@ function webglWorks() {
 
 const root = document.getElementById("root");
 if (root) {
-  if (webglWorks()) {
+  if (/^\/admin\/?$/.test(window.location.pathname)) {
+    createRoot(root).render(
+      <StrictMode>
+        <Admin />
+      </StrictMode>,
+    );
+  } else if (webglWorks()) {
     createRoot(root).render(
       <StrictMode>
         <App />

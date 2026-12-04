@@ -40,8 +40,11 @@ export type BetResult = { hash: string; url: string; priceAfter: number; me: Me 
 
 export class ApiError extends Error {}
 
-export async function api<T>(path: string, init: { method?: "GET" | "POST"; body?: unknown; token?: string | null } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+export async function api<T>(
+  path: string,
+  init: { method?: "GET" | "POST"; body?: unknown; token?: string | null; headers?: Record<string, string> } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { ...init.headers };
   if (init.body !== undefined) headers["content-type"] = "application/json";
   if (init.token) headers["x-guest-token"] = init.token;
   const response = await fetch(path, {

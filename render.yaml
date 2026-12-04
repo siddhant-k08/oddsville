@@ -35,6 +35,9 @@ services:
         sync: false
       - key: ENS_AGENT_SEED
         sync: false
+      # Opens the moderation page at /admin. At least 16 characters; without it there is no admin.
+      - key: ADMIN_TOKEN
+        sync: false
       # Settings
       # Only this town writes the ENS records. Local runs read them.
       - key: ENS_WRITE

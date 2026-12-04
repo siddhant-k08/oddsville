@@ -92,7 +92,13 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
         <span className={`market-odds ${yes >= 0.5 ? "up" : "down"}`}>{percent(yes)}</span>
         <span className="market-yes">yes</span>
         <span className="sheet-meta">
-          {market.status === "open" ? `closes Day ${market.closeDay}` : market.status === "closed" ? "closed" : `resolved ${market.outcome?.toUpperCase()}`}
+          {market.status === "open"
+            ? `closes Day ${market.closeDay}`
+            : market.cancelled
+              ? "called off"
+              : market.status === "closed"
+                ? "closed"
+                : `resolved ${market.outcome?.toUpperCase()}`}
         </span>
       </p>
 

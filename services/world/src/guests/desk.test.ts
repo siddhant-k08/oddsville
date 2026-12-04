@@ -97,6 +97,7 @@ const desk = () =>
         whispered.push({ address, text });
         return { ok: true, residentId: "ada" };
       },
+      renameVisitor: async () => ({ ok: true }),
       // The town's own checks are tested in the engine; here a location question opens, a bakery one is refused.
       suggest: async (s, by) => {
         if (s.kind !== "resident_location") return { ok: false, reason: "already open" };

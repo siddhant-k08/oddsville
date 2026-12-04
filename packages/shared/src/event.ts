@@ -48,7 +48,7 @@ export const WorldEvent = z.discriminatedUnion("type", [
     commitment: Sha256Hex,
   }),
   event("market_opened", { market: Market }),
-  event("market_closed", { marketId: MarketId }),
+  event("market_closed", { marketId: MarketId, cancelled: z.boolean().optional() }),
   event("market_resolved", { marketId: MarketId, outcome: Side }),
   event("trade_executed", {
     residentId: ResidentId,

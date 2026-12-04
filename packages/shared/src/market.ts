@@ -66,5 +66,7 @@ export const Market = MarketTemplate.extend({
   openedDay: Day.optional(),
   outcome: Side.optional(),
   suggestedBy: SuggestedBy.optional(),
+  /** Called off by the town's admin: closed for good and never resolved. */
+  cancelled: z.boolean().optional(),
 }).refine((m) => (m.status === "resolved") === (m.outcome !== undefined), "only resolved markets have an outcome");
 export type Market = z.infer<typeof Market>;

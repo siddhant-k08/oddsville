@@ -21,6 +21,33 @@ export const recordPaidAnswer = (world: World, answer: { residentId: string; que
 
 export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
 
+/** Calls off a visitor's market: it closes for good, and its pool with it. */
+export const cancelMarket = (world: World, marketId: string) =>
+  apply(world, (ctx) => {
+    const market = ctx.world.markets.find((m) => m.id === marketId);
+    if (!market?.suggestedBy || market.status !== "open") throw new Error("only an open visitor market can be cancelled");
+    market.status = "closed";
+    market.cancelled = true;
+    emit(ctx, { type: "market_closed", marketId, cancelled: true });
+  });
+
+/** Sends a newcomer packing: they walk to the city, and the departure is announced when they get there. */
+export const sendAway = (world: World, residentId: string) =>
+  apply(world, (ctx) => {
+    const resident = findResident(ctx.world, residentId);
+    if (!resident?.newcomer || resident.newcomer.leaving) throw new Error("only a newcomer who is staying can be sent away");
+    resident.newcomer.leaving = true;
+    delete resident.errand;
+  });
+
+/** A visitor's new name, wherever the town shows who brought or asked for something. History keeps the old one. */
+export const renameVisitor = (world: World, address: string, name: string) =>
+  apply(world, (ctx) => {
+    const same = (other: string) => other.toLowerCase() === address.toLowerCase();
+    for (const { newcomer } of ctx.world.residents) if (newcomer && same(newcomer.address)) newcomer.by = name;
+    for (const { suggestedBy } of ctx.world.markets) if (suggestedBy && same(suggestedBy.address)) suggestedBy.name = name;
+  });
+
 /** A visitor's newcomer moves in. */
 export const moveIn = (world: World, newcomer: NewcomerInput) => apply(world, (ctx) => addNewcomer(ctx, newcomer));
 

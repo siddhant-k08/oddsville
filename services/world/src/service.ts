@@ -1,3 +1,4 @@
+import { adminRoutes } from "./admin";
 import { addGift, addProofLink, closingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
@@ -79,6 +80,8 @@ type Options = {
   ask?: AskOptions;
   /** The built web app, served from the same address. */
   web?: string;
+  /** The secret for the moderation routes. Left out, there are none. */
+  adminToken?: string;
   /** Markets as Uniswap v4 pools. Residents trade there and the pool price is the town's odds. */
   uniswap?: { venue: Venue; contracts: { odd: string; hook: string }; everyMs?: number };
   log: (message: string) => void;
@@ -88,7 +91,7 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, adminToken, log } = options;
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => {
     server.broadcast({ type: "tick", view: view(), events });
@@ -232,6 +235,7 @@ export async function startService(options: Options) {
     mount: (app: Hono) => {
       if (ask) mountPaid(app, ask);
       if (ens) mountEns(app, ens);
+      if (adminToken) app.route("/", adminRoutes({ token: adminToken, db, town, log }));
       if (uniswap) {
         app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
         app.route("/", guestRoutes(createGuestDesk({ db, venue: uniswap.venue, town, log }), log));

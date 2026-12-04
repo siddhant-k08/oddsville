@@ -58,7 +58,7 @@ export function describeEvent(event: WorldEvent, names: Names): string {
     case "market_opened":
       return `Gazette opened a market at ${percent(event.market.openingProbability)}`;
     case "market_closed":
-      return "A market closed for trading";
+      return event.cancelled ? "A visitor's market was called off" : "A market closed for trading";
     case "market_resolved":
       return `A market resolved ${event.outcome.toUpperCase()}`;
     case "trade_executed":
@@ -119,19 +119,19 @@ export function talksIn(events: WorldEvent[]): Talk[] {
 /** Markets a resident appears in: open ones first, then settled ones. */
 export function marketsAbout(markets: Market[], residentId: string): Market[] {
   const rank = { open: 0, closed: 1, resolved: 2 } as const;
-  return markets.filter((m) => m.subjects.includes(residentId)).sort((a, b) => rank[a.status] - rank[b.status]);
+  return markets.filter((m) => m.subjects.includes(residentId) && !m.cancelled).sort((a, b) => rank[a.status] - rank[b.status]);
 }
 
 /** What the board shows: open markets, then closed ones still waiting for their result, newest first. */
 export function boardMarkets(markets: Market[]): Market[] {
   const open = markets.filter((m) => m.status === "open");
-  const closed = markets.filter((m) => m.status === "closed");
+  const closed = markets.filter((m) => m.status === "closed" && !m.cancelled);
   return [...open.reverse(), ...closed.reverse()];
 }
 
-/** Settled markets, newest first. */
+/** Settled and called-off markets, newest first. */
 export function archivedMarkets(markets: Market[]): Market[] {
-  return markets.filter((m) => m.status === "resolved").reverse();
+  return markets.filter((m) => m.status === "resolved" || m.cancelled).reverse();
 }
 
 /** The honesty record, short enough for one cell: "Unproven", "2 lies proven", "3 true". */

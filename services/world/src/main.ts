@@ -9,6 +9,7 @@ import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { MIN_TOKEN } from "./admin";
 import { askConfig } from "./ask/config";
 import { hederaPayer } from "./ask/demo";
 import { worldConfig } from "./config";
@@ -145,6 +146,10 @@ async function markets() {
 }
 const uniswap = await markets();
 
+const adminToken = process.env.ADMIN_TOKEN?.trim() || undefined;
+if (adminToken && adminToken.length < MIN_TOKEN) log(`admin is off: ADMIN_TOKEN needs at least ${MIN_TOKEN} characters`);
+const admin = adminToken && adminToken.length >= MIN_TOKEN ? adminToken : undefined;
+
 // The built web app, when there is one, is served from the same address.
 const webDist = process.env.WEB_DIST || fileURLToPath(new URL("../../../apps/web/dist", import.meta.url));
 const web = existsSync(webDist) ? webDist : undefined;
@@ -162,6 +167,7 @@ const service = await startService({
   ...(ens ? { ens } : {}),
   ...(web ? { web } : {}),
   ...(uniswap ? { uniswap } : {}),
+  ...(admin ? { adminToken: admin } : {}),
   log,
 });
 log(`world service on port ${service.port}, ${config.mode} clock, topics ${topics.world} and ${topics.receipts}`);
@@ -169,6 +175,7 @@ log(ask ? `paid questions: ${ask.priceLabel} to ${ask.payTo}` : "paid questions 
 log(web ? `web app from ${web}` : "no web app built: run pnpm web:build");
 log(ens ? `ens: ${ens.parent}, ${ens.writes ? "writing and reading records" : "reading records only"}` : "ens is off");
 log(uniswap ? `uniswap: markets trade on v4 pools with hook ${uniswap.contracts.hook}` : "uniswap is off");
+log(admin ? "admin page at /admin" : "admin is off");
 log(ask?.broker ? `broker trading from ${ask.broker.accountId}, ledger ${topics.ledger}` : "no broker account is configured");
 
 async function stop(signal: string) {

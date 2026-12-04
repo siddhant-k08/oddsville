@@ -39,7 +39,7 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 type Options = {
   db: Db;
   venue: Venue;
-  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper">;
+  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper" | "renameVisitor">;
   log: (message: string) => void;
   now?: () => number;
 };
@@ -137,6 +137,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
       const checked = checkName(rawName);
       if (!checked.ok) throw new Refusal(400, checked.reason);
       await renameGuest(db, guest.address, checked.name);
+      await town.renameVisitor(guest.address, checked.name);
       board = undefined;
       return me(token);
     },
@@ -247,7 +248,10 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
 
     /** The latest bets on one market, residents' and visitors', newest first. */
     async trades(marketId: string) {
-      const names = Object.fromEntries(town.view().residents.map((r) => [r.id, r.name]));
+      const view = town.view();
+      const names = Object.fromEntries([...view.residents, ...(view.departed ?? [])].map((r) => [r.id, r.name]));
+      // A renamed visitor shows under their name today, though history keeps the old one.
+      const visitors = new Map((await listGuests(db)).map((g) => [g.address, g.name]));
       const events = await recentEvents(db, ["trade_executed", "visitor_traded"], 300);
       return events
         .flatMap((e) => {
@@ -255,7 +259,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
             return [{ who: names[e.residentId] ?? e.residentId, kind: "resident", side: e.side, amount: e.amount, priceAfter: e.priceAfter, url: etherscanTx(e.txRef) }];
           }
           if (e.type === "visitor_traded" && e.marketId === marketId) {
-            return [{ who: e.visitor, kind: "visitor", side: e.side, amount: e.amount, priceAfter: e.priceAfter, url: etherscanTx(e.txRef) }];
+            return [{ who: visitors.get(e.address.toLowerCase()) ?? e.visitor, kind: "visitor", side: e.side, amount: e.amount, priceAfter: e.priceAfter, url: etherscanTx(e.txRef) }];
           }
           return [];
         })

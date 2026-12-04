@@ -68,7 +68,7 @@ export function Board({ clock, tickMs, markets, archived, prices, connection, me
   const archive = archived > 0 && (
     <button type="button" className="market-card archive-card" onClick={onArchive}>
       <span className="archive-count">{archived}</span>
-      <span className="market-question">{archived === 1 ? "Resolved market" : "Resolved markets"}</span>
+      <span className="market-question">{archived === 1 ? "Finished market" : "Finished markets"}</span>
       <span className="market-status">Open the archive</span>
     </button>
   );
