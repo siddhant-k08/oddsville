@@ -1,6 +1,6 @@
 import { insertEvents, readEvents } from "@oddsville/db";
 import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
-import { heroScenario, type Effect } from "@oddsville/engine";
+import { createWorld, heroScenario, simulateOdds, type Effect } from "@oddsville/engine";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { everyone, fakeBrain } from "./testing/fake";
@@ -99,21 +99,26 @@ describe("town", () => {
     expect(town.view().clock.minute).toBe(420);
   });
 
-  it("opens a visitor's market with the Gazette's headline, or as a toss-up without the model", async () => {
+  it("opens a visitor's market at the town's simulated odds with the Gazette's headline, and refuses sure things", async () => {
     const by = { name: "Sid", address: `0x${"a".repeat(40)}`, at: new Date(0).toISOString() };
-    const writes = fakeBrain(({ system }) =>
-      system.includes("Gazette") ? '{"pick":0,"headline":"Will Dev skip town?","probability":0.3}' : '{"actions":[]}',
-    );
+    const writes = fakeBrain(({ system }) => (system.includes("Gazette") ? '{"pick":0,"headline":"Will Dev skip town?"}' : '{"actions":[]}'));
     const town = await open(writes);
-    const opened = await town.suggest({ kind: "resident_location", residentId: "dev", location: "city", closeDay: 2 }, by);
+    expect(await town.suggest({ kind: "resident_location", residentId: "mara", location: "city", closeDay: 3 }, by)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/simulation gives this 0% yes/),
+    });
+    const devCity = { kind: "resident_location", residentId: "dev", location: "city" } as const;
+    const odds = Math.round(simulateOdds(createWorld(config), devCity, 3) * 100) / 100;
+    const opened = await town.suggest({ ...devCity, closeDay: 3 }, by);
     expect(opened).toMatchObject({
       ok: true,
-      market: { question: "Will Dev be in the city at the end of Day 2?", headline: "Will Dev skip town?", openingProbability: 0.3, suggestedBy: by },
+      market: { question: "Will Dev be in the city at the end of Day 3?", headline: "Will Dev skip town?", openingProbability: odds, suggestedBy: by },
     });
+    expect(odds).toBeGreaterThanOrEqual(0.15);
     expect((await readEvents(scratch.db)).map((s) => s.event)).toContainEqual(
       expect.objectContaining({ type: "market_opened", market: expect.objectContaining({ suggestedBy: by }) }),
     );
-    expect(await town.suggest({ kind: "resident_location", residentId: "dev", location: "city", closeDay: 3 }, by)).toMatchObject({
+    expect(await town.suggest({ ...devCity, closeDay: 2 }, by)).toMatchObject({
       ok: false,
       reason: expect.stringMatching(/already an open market/),
     });
@@ -121,7 +126,7 @@ describe("town", () => {
     await scratch.reset();
     const silent = await open(fakeBrain(() => "not json"));
     const plain = await silent.suggest({ kind: "business_open", residentId: "mara", closeDay: 3 }, by);
-    expect(plain).toMatchObject({ ok: true, market: { openingProbability: 0.5, headline: expect.stringMatching(/^A visitor asks/) } });
+    expect(plain).toMatchObject({ ok: true, market: { headline: expect.stringMatching(/^A visitor asks/) } });
   });
 
   it("moves a visitor's newcomer in, one per visitor, and lets them think soon", async () => {

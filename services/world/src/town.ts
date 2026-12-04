@@ -31,6 +31,8 @@ import {
 import {
   createWorld,
   findResident,
+  inBand,
+  simulateOdds,
   openMarket,
   recordPaidAnswer,
   recordReveals,
@@ -55,7 +57,7 @@ import {
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
 import type { TownFacts } from "@oddsville/ens";
-import { checkNewcomerName, checkPersonality, JOBS, type Market, type MoveIn, type SuggestedBy, type Suggestion, type WorldEvent } from "@oddsville/shared";
+import { checkNewcomerName, checkPersonality, JOBS, type Market, type MarketTemplate, type MoveIn, type SuggestedBy, type Suggestion, type WorldEvent } from "@oddsville/shared";
 import { z } from "zod";
 import { publicView } from "./view";
 
@@ -81,6 +83,8 @@ type Options = {
   onTrade?: (effect: Effect) => void;
   /** Events that happen between ticks, such as a new market. */
   onNews?: (events: WorldEvent[]) => void;
+  /** How the town prices a question; simulation by default. Tests pass a fixed price. */
+  price?: typeof simulateOdds;
   log?: (message: string) => void;
 };
 
@@ -99,7 +103,7 @@ async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Save
  * Model calls run alongside and their decisions join a later tick, so a step never waits.
  */
 export async function openTown(options: Options) {
-  const { db, config, brain, gazette, odds = () => ({}), prices = () => ({}), onTrade, onNews, log = () => {} } = options;
+  const { db, config, brain, gazette, odds = () => ({}), prices = () => ({}), onTrade, onNews, price = simulateOdds, log = () => {} } = options;
   const saved = await restore(db, config);
   const { llm, budget } = brain(saved.usage);
   let { world, minds } = saved;
@@ -179,51 +183,78 @@ export async function openTown(options: Options) {
     return { world: opened.world, events: [...events, ...opened.events], revealed: sealed.map((r) => r.questionId) };
   }
 
-  /** One Gazette edition: at most one new market. The first is the scenario's, at its odds. */
+  /** The town's odds for each question, by simulation. The event loop gets a turn between questions. */
+  async function priced(templates: MarketTemplate[]) {
+    const snapshot = world;
+    const out: { template: MarketTemplate; odds: number }[] = [];
+    for (const template of templates) {
+      await new Promise((resolve) => setImmediate(resolve));
+      out.push({ template, odds: price(snapshot, template.condition, template.closeDay) });
+    }
+    return out;
+  }
+
+  /** Opening odds from simulated odds: to the whole percent, inside what a market allows. */
+  const opening = (odds: number) => Math.min(0.95, Math.max(0.05, Math.round(odds * 100) / 100));
+
+  /**
+   * One Gazette edition: at most one new market. Code prices every open question by simulating the town and keeps
+   * only real questions (15% to 85%); the editor picks one and writes the headline. The first is the scenario's.
+   */
   async function print(scenario: Scenario) {
     const seeded = world.markets.length === 0 ? scenario.openingMarket : undefined;
     const offered = marketCandidates(world);
-    const candidates = seeded
+    const wanted = seeded
       ? offered.filter((c) => c.condition.kind === "business_open" && c.condition.residentId === seeded.residentId)
       : offered;
+    const candidates = (await priced(wanted)).filter((c) => inBand(c.odds));
     const [first] = candidates;
-    if (!first) return;
+    if (!first) {
+      log("the Gazette had nothing to print: every open question is too sure a thing");
+      return;
+    }
     const news = (await recentEvents(db, NEWSWORTHY, NEWS_ITEMS)).map((event) => newsLine(world, event));
     const written = await writeMarket(llm, { world, candidates, news });
-    const market = written.ok
-      ? written
-      : seeded && { template: first, headline: seeded.headline, openingProbability: seeded.openingProbability };
-    if (!market) {
+    const pick = written.ok ? candidates.find((c) => c.template === written.template) : seeded ? first : undefined;
+    const headline = written.ok ? written.headline : seeded?.headline;
+    if (!pick || !headline) {
       log("the Gazette had nothing to print");
       return;
     }
-    const { template, headline } = market;
-    const openingProbability = seeded?.openingProbability ?? market.openingProbability;
+    const openingProbability = opening(pick.odds);
     await exclusive(async () => {
-      const result = openMarket(world, { ...template, headline, openingProbability });
+      const result = openMarket(world, { ...pick.template, headline, openingProbability });
       await commit(result.world, observe(minds, result.world, result.events), result.events);
-      log(`the Gazette opened a market: ${template.question} (${Math.round(openingProbability * 100)}% yes)`);
+      log(`the Gazette opened a market: ${pick.template.question} (${Math.round(openingProbability * 100)}% yes, simulated)`);
       onNews?.(result.events);
     });
   }
 
-  /** A visitor's market: code checks it, the Gazette writes its headline and odds, and it opens like any other. */
+  /** A visitor's market: code checks and prices it, the Gazette writes its headline, and it opens like any other. */
   async function suggest(suggestion: Suggestion, by: SuggestedBy): Promise<{ ok: true; market: Market } | { ok: false; reason: string }> {
     const checked = suggestionTemplate(world, suggestion);
     if (!checked.ok) return checked;
     const { template } = checked;
+    const [price] = await priced([template]);
+    if (!price) throw new Error("no price");
+    if (!inBand(price.odds)) {
+      return {
+        ok: false,
+        reason: `The town's simulation gives this ${Math.round(price.odds * 100)}% yes. That is too sure a thing to bet on; try another question or day.`,
+      };
+    }
     const news = (await recentEvents(db, NEWSWORTHY, NEWS_ITEMS)).map((event) => newsLine(world, event));
-    const written = await writeMarket(llm, { world, candidates: [template], news });
-    // Without the model the market still opens, as a plain toss-up.
+    const written = await writeMarket(llm, { world, candidates: [price], news });
+    // Without the model the market still opens, with a plain headline.
     const headline = written.ok ? written.headline : `A visitor asks: ${template.question}`.slice(0, 140);
-    const openingProbability = written.ok ? written.openingProbability : 0.5;
+    const openingProbability = opening(price.odds);
     return exclusive(async () => {
       // The town may have moved on while the Gazette wrote.
       const again = suggestionTemplate(world, suggestion);
       if (!again.ok) return again;
       const result = openMarket(world, { ...again.template, headline, openingProbability, suggestedBy: by });
       await commit(result.world, observe(minds, result.world, result.events), result.events);
-      log(`${by.name} suggested a market: ${template.question} (${Math.round(openingProbability * 100)}% yes)`);
+      log(`${by.name} suggested a market: ${template.question} (${Math.round(openingProbability * 100)}% yes, simulated)`);
       onNews?.(result.events);
       const market = world.markets.at(-1);
       if (!market) throw new Error("the market did not open");

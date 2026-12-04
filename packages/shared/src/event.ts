@@ -30,6 +30,10 @@ export const WorldEvent = z.discriminatedUnion("type", [
   }),
   // A newcomer who made room for someone newer reached the city and left town.
   event("resident_left", { residentId: ResidentId, name: z.string().min(1).max(12), by: z.string().min(1).max(24) }),
+  // A story driver fired: the resident set off for good, for the city.
+  event("resident_set_off", { residentId: ResidentId, to: LocationId }),
+  // A story driver fired: a business's delivery did not come today, so work there does not count toward opening.
+  event("delivery_missed", { location: LocationId }),
   event("resident_moved", { residentId: ResidentId, from: LocationId, to: LocationId }),
   event("resident_talked", { residentId: ResidentId, to: ResidentId, location: LocationId, text: SpeechText }),
   event("resident_worked", { residentId: ResidentId, location: LocationId, earned: Amount }),

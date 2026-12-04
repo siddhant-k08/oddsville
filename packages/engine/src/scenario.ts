@@ -1,4 +1,4 @@
-import { AnswerMode, Persona, Probability, ResidentId } from "@oddsville/shared";
+import { AnswerMode, Persona, ResidentId } from "@oddsville/shared";
 import { z } from "zod";
 import heroFile from "../../../scenarios/hero-bakery.json" with { type: "json" };
 import dev from "../../../scenarios/personas/dev.json" with { type: "json" };
@@ -7,6 +7,7 @@ import juno from "../../../scenarios/personas/juno.json" with { type: "json" };
 import mara from "../../../scenarios/personas/mara.json" with { type: "json" };
 import priya from "../../../scenarios/personas/priya.json" with { type: "json" };
 import wren from "../../../scenarios/personas/wren.json" with { type: "json" };
+import { Driver } from "./drivers";
 import { BusinessConfig, type WorldConfig } from "./state";
 
 /** A seeded beat: how a resident must answer one of the paid questions put to them. Disclosed publicly. */
@@ -27,10 +28,10 @@ export const Scenario = z.object({
   brokerId: ResidentId,
   businesses: z.array(BusinessConfig),
   scriptedAnswers: z.array(ScriptedAnswer),
-  /** The first market the Gazette opens: whether this resident's business opens. Disclosed publicly. */
-  openingMarket: z
-    .object({ residentId: ResidentId, headline: z.string().min(1), openingProbability: Probability })
-    .optional(),
+  /** What moves the stories besides the residents' choices. Disclosed publicly. */
+  drivers: z.array(Driver).default([]),
+  /** The first market the Gazette opens: whether this resident's business opens, at simulated odds. Disclosed publicly. */
+  openingMarket: z.object({ residentId: ResidentId, headline: z.string().min(1) }).optional(),
 });
 export type Scenario = z.infer<typeof Scenario>;
 
@@ -44,6 +45,7 @@ export function parseScenario(raw: unknown, personas: Persona[]): Scenario {
   };
   persona(scenario.gazetteId);
   persona(scenario.brokerId);
+  for (const driver of scenario.drivers) if (driver.kind === "leave") persona(driver.residentId);
   for (const script of scenario.scriptedAnswers) {
     if (!persona(script.residentId).secrets.some((s) => s.id === script.secretId)) {
       throw new Error(`${script.residentId} has no secret ${script.secretId}`);
@@ -66,5 +68,8 @@ export function scriptedAnswer(scenario: Scenario, residentId: string, answeredB
 export function heroScenario(seed?: string): { scenario: Scenario; config: WorldConfig } {
   const personas = [mara, dev, priya, wren, juno, hollis].map((p) => Persona.parse(p));
   const scenario = parseScenario(heroFile, personas);
-  return { scenario, config: { seed: seed ?? scenario.seed, personas, businesses: scenario.businesses } };
+  return {
+    scenario,
+    config: { seed: seed ?? scenario.seed, personas, businesses: scenario.businesses, drivers: scenario.drivers },
+  };
 }

@@ -24,11 +24,13 @@ const END_OF_DAY_3 = 3 * TICKS_PER_DAY - 36;
 
 const editor = () =>
   fakeBrain(({ prompt }) =>
-    prompt.includes("Questions you may open") ? '{"pick":0,"headline":"Dough and doubt","probability":0.64}' : '{"actions":[]}',
+    prompt.includes("Questions you may open") ? '{"pick":0,"headline":"Dough and doubt"}' : '{"actions":[]}',
   );
+/** Simulating every edition is slow for a test; the pricer itself is tested in the engine. */
+const price = () => 0.64;
 
 async function open(fake = editor(), news: WorldEvent[] = []) {
-  return openTown({ db: scratch.db, config, brain: fake.brain, gazette: scenario, onNews: (events) => news.push(...events) });
+  return openTown({ db: scratch.db, config, brain: fake.brain, gazette: scenario, price, onNews: (events) => news.push(...events) });
 }
 
 async function steps(town: Town, count: number) {
@@ -47,12 +49,12 @@ async function paidAnswer(questionId: string, residentId: string, settled = true
 }
 
 describe("the Gazette", () => {
-  it("opens the seeded bakery market on the first morning, at the seeded odds in the editor's words", async () => {
+  it("opens the seeded bakery market on the first morning, at the town's odds in the editor's words", async () => {
     const news: WorldEvent[] = [];
     const town = await open(editor(), news);
     await steps(town, TO_EIGHT);
     expect(town.view().markets).toMatchObject([
-      { id: "m-1", headline: "Dough and doubt", openingProbability: 0.7, closeDay: 3, subjects: ["mara", "dev"] },
+      { id: "m-1", headline: "Dough and doubt", openingProbability: 0.64, closeDay: 3, subjects: ["mara", "dev"] },
     ]);
     expect(news).toMatchObject([{ type: "market_opened" }]);
     expect((await events()).filter((e) => e.type === "market_opened")).toHaveLength(1);
@@ -61,7 +63,7 @@ describe("the Gazette", () => {
   it("opens the seeded market with its own headline when no model answers", async () => {
     const town = await open(fakeBrain(() => "nonsense"));
     await steps(town, TO_EIGHT);
-    expect(town.view().markets).toMatchObject([{ headline: scenario.openingMarket?.headline, openingProbability: 0.7 }]);
+    expect(town.view().markets).toMatchObject([{ headline: scenario.openingMarket?.headline, openingProbability: 0.64 }]);
   });
 
   it("opens further markets later, never two on one thing", async () => {
@@ -110,8 +112,7 @@ describe("the Reckoning", () => {
     const reveals = all.flatMap((e) => (e.type === "receipt_revealed" ? [e] : []));
     const revealed = reveals.filter((e) => e.questionId === "q-dev");
     expect(revealed).toHaveLength(1);
-    // Shorter markets about Dev closed earlier, but the one open when Dev answered kept the seal.
-    expect(all.some((e) => e.type === "market_resolved" && e.day < 4)).toBe(true);
+    // The market open when Dev answered kept the seal until it resolved.
     expect(revealed[0]?.day).toBe(4);
     expect(reveals.map((e) => e.questionId)).not.toContain("q-unpaid");
     for (const reveal of reveals) expect(commitmentOf(reveal)).toBe(reveal.commitment);

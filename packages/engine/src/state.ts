@@ -1,6 +1,7 @@
 import { LocationId, Market, Persona, RelationshipStatus, ResidentId } from "@oddsville/shared";
 import { z } from "zod";
 import { Clock, START_CLOCK } from "./clock";
+import { Driver } from "./drivers";
 import { seedFrom } from "./rng";
 
 export const BusinessConfig = z.object({
@@ -16,6 +17,7 @@ export const WorldConfig = z.object({
   seed: z.string().min(1),
   personas: z.array(Persona).min(1),
   businesses: z.array(BusinessConfig),
+  drivers: z.array(Driver).default([]),
 });
 export type WorldConfig = z.infer<typeof WorldConfig>;
 
@@ -51,6 +53,12 @@ export const World = z.object({
   markets: z.array(Market),
   /** Newcomers who left town. Their wallets still count on the leaderboard. */
   departed: z.array(z.object({ id: ResidentId, name: z.string(), by: z.string() })).default([]),
+  /** The story drivers from the scenario, rolled at the start of every day. */
+  drivers: z.array(Driver).default([]),
+  /** Residents a leave driver sent to the city for good. */
+  gone: z.array(ResidentId).default([]),
+  /** Businesses whose delivery did not come today. */
+  shortages: z.array(LocationId).default([]),
 });
 export type World = z.infer<typeof World>;
 
@@ -63,7 +71,7 @@ export function relationshipOf(world: World, a: string, b: string): Relationship
 export const findResident = (world: World, id: string): Resident | undefined =>
   world.residents.find((r) => r.persona.id === id);
 
-export function createWorld(input: WorldConfig): World {
+export function createWorld(input: z.input<typeof WorldConfig>): World {
   const config = WorldConfig.parse(input);
   const ids = new Set(config.personas.map((p) => p.id));
   if (ids.size !== config.personas.length) throw new Error("duplicate resident id");
@@ -83,6 +91,7 @@ export function createWorld(input: WorldConfig): World {
     }
   }
   for (const business of config.businesses) [business.ownerId, ...business.staff].forEach(known);
+  for (const driver of config.drivers) if (driver.kind === "leave") known(driver.residentId);
 
   return {
     clock: START_CLOCK,
@@ -98,5 +107,8 @@ export function createWorld(input: WorldConfig): World {
     relationships,
     markets: [],
     departed: [],
+    drivers: config.drivers,
+    gone: [],
+    shortages: [],
   };
 }

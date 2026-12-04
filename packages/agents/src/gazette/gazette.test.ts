@@ -48,7 +48,7 @@ describe("marketCandidates", () => {
 
 describe("writeMarket", () => {
   const world = heroWorld();
-  const candidates = marketCandidates(world);
+  const candidates = marketCandidates(world).map((template, i) => ({ template, odds: 0.2 + i / 100 }));
   const input = { world, candidates, news: ["Day 1 08:00 Juno told Priya: the flour is late"] };
 
   function llmSaying(reply: unknown) {
@@ -61,25 +61,26 @@ describe("writeMarket", () => {
     return { llm, provider };
   }
 
-  it("lets the editor pick a question, write the headline and set the odds", async () => {
-    const { llm, provider } = llmSaying({ pick: 1, headline: "Partners, for now", probability: 0.6 });
-    expect(await writeMarket(llm, input)).toEqual({ ok: true, template: candidates[1], headline: "Partners, for now", openingProbability: 0.6 });
+  it("lets the editor pick a question and write the headline, showing the town's odds", async () => {
+    const { llm, provider } = llmSaying({ pick: 1, headline: "Partners, for now" });
+    expect(await writeMarket(llm, input)).toEqual({ ok: true, template: candidates[1]?.template, headline: "Partners, for now" });
+    expect(provider.requests[0]?.prompt).toContain("(town odds 21% yes)");
     expect(provider.requests[0]?.model).toBe("big");
     expect(provider.requests[0]?.prompt).toContain("the flour is late");
     expect(provider.requests[0]?.prompt).not.toContain("miller");
   });
 
-  it("keeps odds away from certainty and headlines short and plain", async () => {
+  it("keeps headlines short and plain", async () => {
     const dash = String.fromCharCode(0x2014);
-    const { llm } = llmSaying({ pick: 0, headline: `Bread ${dash} ${"a".repeat(200)}`, probability: 1 });
+    const { llm } = llmSaying({ pick: 0, headline: `Bread ${dash} ${"a".repeat(200)}` });
     const market = await writeMarket(llm, input);
-    expect(market).toMatchObject({ ok: true, openingProbability: 0.95 });
+    expect(market).toMatchObject({ ok: true });
     expect(market.ok && market.headline.length).toBeLessThanOrEqual(140);
     expect(market.ok && market.headline).toContain("Bread, ");
   });
 
   it("fails on a pick that was not offered", async () => {
-    const { llm } = llmSaying({ pick: 99, headline: "x", probability: 0.5 });
+    const { llm } = llmSaying({ pick: 99, headline: "x" });
     expect(await writeMarket(llm, input)).toEqual({ ok: false, reason: "malformed" });
   });
 });

@@ -85,6 +85,17 @@ function notices(world: World, event: WorldEvent): Notice[] {
     }
     case "resident_left":
       return everyone(`${event.name} packed up and left Oddsville for the city.`);
+    case "resident_set_off": {
+      const name = world.residents.find((r) => r.persona.id === event.residentId)?.persona.name ?? event.residentId;
+      return [
+        ...world.residents
+          .filter((r) => r.persona.id !== event.residentId)
+          .map((r) => ({ id: r.persona.id, text: `${name} was seen leaving for the city with a packed bag.` })),
+        { id: event.residentId, text: "You took the city job. You are leaving for the city today, for good.", urgent: true },
+      ];
+    }
+    case "delivery_missed":
+      return everyone(`The delivery to the ${event.location.replace("_", " ")} did not come today.`);
     case "resident_moved":
     case "resident_worked":
     case "market_closed":

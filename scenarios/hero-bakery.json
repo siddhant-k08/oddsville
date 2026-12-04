@@ -26,7 +26,28 @@
   ],
   "openingMarket": {
     "residentId": "mara",
-    "headline": "Flour on credit: can Mara's bakery open in time?",
-    "openingProbability": 0.7
-  }
+    "headline": "Flour on credit: can Mara's bakery open in time?"
+  },
+  "drivers": [
+    {
+      "kind": "leave",
+      "residentId": "dev",
+      "chanceByDay": [
+        0.1,
+        0.2,
+        0.3,
+        0.4,
+        0.5,
+        0.6
+      ],
+      "publicChance": 0.1,
+      "note": "Dev's city job offer runs out within the week. Each morning he may take it and leave for the city for good, more likely as the week goes on. The town only guesses at 10% a day; his sister and the broker know more."
+    },
+    {
+      "kind": "supply",
+      "location": "bakery",
+      "chance": 0.8,
+      "note": "The miller delivers flour to the bakery on 4 days in 5. Without flour, a shift at the bakery does not bring the opening closer."
+    }
+  ]
 }

@@ -3,6 +3,7 @@ import { apply } from "./apply";
 import { advance } from "./clock";
 import { emit, type Context } from "./context";
 import { chargeRent } from "./economy";
+import { rollDrivers } from "./drivers";
 import { closeMarkets } from "./markets";
 import { leaveTown } from "./newcomer";
 import { createRng } from "./rng";
@@ -46,20 +47,26 @@ function decide(ctx: Context, resident: Resident, decision: unknown): void {
  * A resident with a decision does that (or nothing, if it is not allowed); the rest follow their routine.
  */
 export function tick(world: World, decisions: Decisions) {
-  const draft = structuredClone(world);
+  return step(structuredClone(world), decisions);
+}
+
+/** One tick on a world the caller owns: it is changed in place. Simulations use this to skip a copy per tick. */
+export function step(draft: World, decisions: Decisions) {
   const rng = createRng(draft.rng);
   const ctx: Context = { world: draft, rng, events: [], effects: [], rejected: [] };
 
+  const yesterday = draft.clock.day;
   draft.clock = advance(draft.clock);
-  if (draft.clock.day !== world.clock.day) {
+  if (draft.clock.day !== yesterday) {
     chargeRent(ctx);
     strainPartnerships(ctx);
     // Settled on the town as the day left it, before anyone moves.
     closeMarkets(ctx);
+    rollDrivers(ctx);
   }
 
   for (const resident of draft.residents) {
-    if (resident.newcomer?.leaving) {
+    if (resident.newcomer?.leaving || draft.gone.includes(resident.persona.id)) {
       if (resident.location !== "city") apply(ctx, resident, { type: "move", to: "city" });
     } else if (Object.hasOwn(decisions, resident.persona.id)) {
       decide(ctx, resident, decisions[resident.persona.id]);

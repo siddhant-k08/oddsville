@@ -6,6 +6,8 @@ export const NEWSWORTHY: WorldEventType[] = [
   "resident_talked",
   "resident_arrived",
   "resident_left",
+  "resident_set_off",
+  "delivery_missed",
   "relationship_changed",
   "business_status_changed",
   "market_opened",
@@ -26,6 +28,10 @@ export function newsLine(world: World, event: WorldEvent): string {
         return `${nameOf(event.residentId)} told ${nameOf(event.to)}: "${event.text}"`;
       case "resident_left":
         return `${event.name} left Oddsville for the city.`;
+      case "resident_set_off":
+        return `${nameOf(event.residentId)} left for the city with a packed bag.`;
+      case "delivery_missed":
+        return `The delivery to the ${event.location.replace("_", " ")} did not come today.`;
       case "resident_arrived":
         return `${event.name}, a new ${event.job.toLowerCase()}, moved to town.`;
       case "relationship_changed":

@@ -14,6 +14,8 @@ export function marketCandidates(world: World): MarketTemplate[] {
   const nameOf = (id: string) => world.residents.find((r) => r.persona.id === id)?.persona.name ?? id;
   const tomorrow = world.clock.day + 1;
   const openingDay = Math.max(3, tomorrow);
+  // Two days out: one morning's roll rarely makes a real question, two often do.
+  const ahead = world.clock.day + 2;
 
   const businesses = world.businesses
     .filter((b) => !b.open)
@@ -29,18 +31,18 @@ export function marketCandidates(world: World): MarketTemplate[] {
       const [a = "", b = ""] = key.split("|");
       return {
         condition: { kind: "relationship_status", a, b, status: "partners" },
-        question: `Will ${nameOf(a)} and ${nameOf(b)} still be partners at the end of Day ${tomorrow}?`,
+        question: `Will ${nameOf(a)} and ${nameOf(b)} still be partners at the end of Day ${ahead}?`,
         subjects: [a, b],
-        closeDay: tomorrow,
+        closeDay: ahead,
       };
     });
   const departures = world.residents
     .filter((r) => r.location !== "city")
     .map(({ persona }): MarketTemplate => ({
       condition: { kind: "resident_location", residentId: persona.id, location: "city" },
-      question: `Will ${persona.name} be in the city at the end of Day ${tomorrow}?`,
+      question: `Will ${persona.name} be in the city at the end of Day ${ahead}?`,
       subjects: [persona.id],
-      closeDay: tomorrow,
+      closeDay: ahead,
     }));
 
   const taken = new Set(open.map((m) => conditionKey(m.condition)));

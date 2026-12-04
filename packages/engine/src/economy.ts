@@ -28,7 +28,8 @@ export function work(ctx: Context, resident: Resident): string | null {
   emit(ctx, { type: "resident_worked", residentId: id, location: workplace, earned });
 
   const business = businessAt(ctx, workplace);
-  if (business && !business.open && business.staff.includes(id)) {
+  // On a day the delivery did not come, the shift is paid but does not bring the opening closer.
+  if (business && !business.open && business.staff.includes(id) && !ctx.world.shortages.includes(workplace)) {
     business.shifts += 1;
     if (business.shifts >= business.shiftsNeeded) {
       business.open = true;
