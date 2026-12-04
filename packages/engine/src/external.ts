@@ -42,7 +42,8 @@ export const recordTrade = (world: World, trade: Trade) =>
   apply(world, (ctx) => {
     if (!findResident(ctx.world, trade.residentId)) throw new Error(`no resident ${trade.residentId}`);
     if (!ctx.world.markets.some((m) => m.id === trade.marketId)) throw new Error(`no market ${trade.marketId}`);
-    emit(ctx, { type: "trade_executed", ...trade });
+    const { residentId, marketId, side, amount, priceAfter, txRef } = trade;
+    emit(ctx, { type: "trade_executed", residentId, marketId, side, amount, priceAfter, txRef });
   });
 
 export type VisitorTrade = Omit<Trade, "residentId"> & { visitor: string; address: string };
@@ -51,5 +52,6 @@ export type VisitorTrade = Omit<Trade, "residentId"> & { visitor: string; addres
 export const recordVisitorTrade = (world: World, trade: VisitorTrade) =>
   apply(world, (ctx) => {
     if (!ctx.world.markets.some((m) => m.id === trade.marketId)) throw new Error(`no market ${trade.marketId}`);
-    emit(ctx, { type: "visitor_traded", ...trade });
+    const { visitor, address, marketId, side, amount, priceAfter, txRef } = trade;
+    emit(ctx, { type: "visitor_traded", visitor, address, marketId, side, amount, priceAfter, txRef });
   });

@@ -48,6 +48,13 @@ describe("recordTrade", () => {
     expect(() => recordVisitorTrade(world, { ...visit, marketId: "m-9" })).toThrow();
   });
 
+  it("keeps its own type even when handed the trade request that carries another", () => {
+    const { world } = openMarket(createWorld(testConfig()), template);
+    const marketId = world.markets[0]?.id ?? "";
+    const request = { type: "trade", ...trade, marketId } as Parameters<typeof recordTrade>[1];
+    expect(recordTrade(world, request).events[0]?.type).toBe("trade_executed");
+  });
+
   it("refuses unknown residents and markets", () => {
     const { world } = openMarket(createWorld(testConfig()), template);
     expect(() => recordTrade(world, { ...trade, marketId: "m-9" })).toThrow();

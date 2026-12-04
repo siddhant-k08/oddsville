@@ -94,7 +94,8 @@ export async function startService(options: Options) {
       .trade(effect)
       .then(async (done) => {
         if (!done) return log(`uniswap: ${effect.residentId} could not trade ${effect.marketId}`);
-        await town.recordTrade({ ...effect, amount: done.spent, priceAfter: done.priceAfter, txRef: done.hash });
+        const { residentId, marketId, side } = effect;
+        await town.recordTrade({ residentId, marketId, side, amount: done.spent, priceAfter: done.priceAfter, txRef: done.hash });
         log(`uniswap: ${effect.residentId} bought ${effect.side.toUpperCase()} on ${effect.marketId}, now ${Math.round(done.priceAfter * 100)}%`);
       })
       .catch((error: unknown) => log(`uniswap: trade by ${effect.residentId} failed: ${describeError(error)}`));
