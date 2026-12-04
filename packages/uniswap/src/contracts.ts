@@ -63,8 +63,11 @@ export const bookAbi = parseAbi([
   "error AlreadySettled(bytes32 marketId)",
   "error NotSettled(bytes32 marketId)",
 ]);
-/** The book's id for a town market: the hash of its town id, e.g. "m-12". */
-export const bookIdOf = (marketId: string): Hex => keccak256(toHex(marketId));
+/**
+ * The book's id for a town market: the hash of the run's namespace and the town's id, e.g. "season-2/m-12".
+ * Every town numbers its markets from m-1, so the namespace keeps the live town, local runs and rehearsals apart.
+ */
+export const bookIdOf = (marketId: string, namespace: string): Hex => keccak256(toHex(`${namespace}/${marketId}`));
 export const hookAbi = parseAbi([
   "constructor(address poolManager, address town, address book)",
   `function close(${KEY} key, string hederaRef)`,

@@ -17,6 +17,9 @@ type Props = {
 
 const AMOUNTS = [5, 10, 20] as const;
 
+const holding = (dollars: number, held: { yes: number; no: number } | undefined) =>
+  [`${dollars.toFixed(2)} ODD`, ...(held?.yes ? [`${held.yes.toFixed(2)} YES`] : []), ...(held?.no ? [`${held.no.toFixed(2)} NO`] : [])].join(", ");
+
 /** One market: its odds, a bet on its Uniswap pool, and who bet before you. */
 export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onClose }: Props) {
   const [side, setSide] = useState<Side>("yes");
@@ -28,7 +31,7 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
   const [done, setDone] = useState<BetResult | null>(null);
   const yes = market.status === "resolved" ? (market.outcome === "yes" ? 1 : 0) : (price ?? market.openingProbability);
   const open = market.status === "open" && pool !== undefined;
-  const shares = me?.shares[market.id] ?? 0;
+  const held = me?.shares[market.id];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -75,7 +78,7 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
     }
   }
 
-  const label = side === "yes" ? `Bet ${amount} ODD on YES` : `Bet NO: sell ${amount} YES`;
+  const label = `Bet ${amount} ODD on ${side.toUpperCase()}`;
 
   return (
     <aside className="panel sheet" aria-label="Market">
@@ -132,8 +135,7 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
           <p className="bet-preview">
             {after === null ? "Working out the new odds" : `Odds after your bet: ${percent(after)}`}
             <span>
-              You hold {me.dollars.toFixed(2)} ODD{shares > 0 ? ` and ${shares.toFixed(2)} YES` : ""}.
-              {side === "no" && shares < amount ? " Your first NO bet here comes with 20 YES to sell." : ""}
+              You hold {holding(me.dollars, held)}. Each winning share pays 1 ODD when the market settles.
             </span>
           </p>
           {error && (

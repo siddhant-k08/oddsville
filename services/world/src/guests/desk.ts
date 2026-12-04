@@ -11,7 +11,7 @@ import {
   type Db,
 } from "@oddsville/db";
 import { checkName, checkWhisper, guestName, WHISPER_EVERY_MS, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
-import { etherscanTx, GUEST_DOLLARS, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
+import { etherscanTx, GUEST_DOLLARS, noAsset, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
 import type { Town } from "../town";
 import { createRateLimit } from "../ask/limit";
 
@@ -62,12 +62,12 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
     return guest;
   }
 
-  /** What each asset is worth now: YES at its pool price, or 1 or 0 once resolved. */
+  /** What a YES share is worth now: its pool price, 1 or 0 once resolved, half once called off. NO is the rest. */
   function values(markets: Market[]): Record<string, number> {
     const prices = venue.prices();
-    return Object.fromEntries(
-      markets.map((m) => [m.id, m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : (prices[m.id] ?? m.openingProbability)]),
-    );
+    const value = (m: Market) =>
+      m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : m.cancelled ? 0.5 : (prices[m.id] ?? m.openingProbability);
+    return Object.fromEntries(markets.map((m) => [m.id, value(m)]));
   }
 
   async function standingsNow(): Promise<Standing[]> {
@@ -83,6 +83,18 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
     return rows;
   }
 
+  /** A wallet's shares by market: how many YES and NO it holds, only where it holds any. */
+  function sharesOf(held: Map<string, bigint>): Record<string, { yes: number; no: number }> {
+    const out: Record<string, { yes: number; no: number }> = {};
+    for (const [asset, n] of held) {
+      if (asset === "odd" || n === 0n) continue;
+      const marketId = asset.endsWith(":no") ? asset.slice(0, -3) : asset;
+      const row = (out[marketId] ??= { yes: 0, no: 0 });
+      row[asset === noAsset(marketId) ? "no" : "yes"] = tokens(n);
+    }
+    return out;
+  }
+
   async function me(token: string) {
     const guest = await guestOf(token);
     const held = (await venue.holdings([guest.address as `0x${string}`])).get(guest.address) ?? new Map<string, bigint>();
@@ -94,7 +106,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
       /** False while the first funding has not gone through; claiming again finishes it. */
       funded: (await giftsOf(db, guest.address)).has("odd"),
       dollars: tokens(dollars),
-      shares: Object.fromEntries([...held].filter(([asset, n]) => asset !== "odd" && n > 0n).map(([asset, n]) => [asset, tokens(n)])),
+      shares: sharesOf(held),
       rank: row?.rank ?? null,
       profit: row?.profit ?? 0,
       canClaim: dollars < RECLAIM_BELOW && now() - guest.lastClaimAt.getTime() >= DAY_MS,
@@ -157,14 +169,8 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
       if (!perGuest(guest.address)) throw new Refusal(429, "One bet every 30 seconds.");
       if (!townWide("all")) throw new Refusal(429, "The town is busy with bets. Try again in a few minutes.");
       const held = (await venue.holdings([guest.address as `0x${string}`])).get(guest.address) ?? new Map<string, bigint>();
-      if (bet.side === "yes" && (held.get("odd") ?? 0n) < BigInt(bet.amount) * UNIT) {
-        throw new Refusal(400, "Not enough ODD for that bet.");
-      }
-      if (bet.side === "no" && (held.get(bet.marketId) ?? 0n) < BigInt(bet.amount) * UNIT) {
-        // Betting NO means selling YES shares, so the first NO bet on a market comes with some.
-        if ((await giftsOf(db, guest.address)).has(bet.marketId)) throw new Refusal(400, "You have no YES shares left to sell here.");
-        await venue.giveYes(token, bet.marketId);
-      }
+      // Either side is paid in ODD: a NO bet splits ODD into YES and NO, then sells the YES.
+      if ((held.get("odd") ?? 0n) < BigInt(bet.amount) * UNIT) throw new Refusal(400, "Not enough ODD for that bet.");
       const done = await venue.tradeAsGuest(token, bet);
       if (!done) throw new Refusal(409, "The bet did not go through. Try again.");
       await town.recordVisitorTrade({

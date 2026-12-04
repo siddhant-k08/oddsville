@@ -13,6 +13,7 @@ const market = (id: string, status: Market["status"]): Market => ({
   condition: { kind: "business_open", residentId: "mara", day: 3 },
   ...(status === "resolved" ? { outcome: "yes" as const } : {}),
 });
+const cancelled = (id: string): Market => ({ ...market(id, "closed"), cancelled: true });
 
 const a = "0x00000000000000000000000000000000000000aa";
 const b = "0x00000000000000000000000000000000000000bb";
@@ -25,6 +26,7 @@ const full = (marketId: string, extra: Partial<Pools[string]> = {}): Pools[strin
   initialized: true,
   liquidity: true,
   funded: ["mara"],
+  paidOut: false,
   ...extra,
 });
 
@@ -45,6 +47,31 @@ describe("plan", () => {
     const pools: Pools = { "m-1": full("m-1"), "m-2": full("m-2", { closedTx: `0x${"2".repeat(64)}` }) };
     const { close } = plan([market("m-1", "closed"), market("m-2", "resolved"), market("m-3", "closed")], pools);
     expect(close.map((m) => m.id)).toEqual(["m-1"]);
+  });
+});
+
+describe("settling", () => {
+  const no = "0x00000000000000000000000000000000000000cc";
+  const hash = (d: string) => `0x${d.repeat(64)}` as const;
+
+  it("settles resolved and called-off markets once, only where the book holds their shares", () => {
+    const pools: Pools = {
+      "m-1": full("m-1", { no }),
+      "m-2": full("m-2", { no }),
+      "m-3": full("m-3", { no, settledTx: hash("3") }),
+      "m-4": full("m-4"),
+      "m-5": full("m-5", { no }),
+    };
+    const markets = [market("m-1", "resolved"), cancelled("m-2"), market("m-3", "resolved"), market("m-4", "resolved"), market("m-5", "closed")];
+    expect(plan(markets, pools).settle.map((m) => m.id)).toEqual(["m-1", "m-2"]);
+  });
+
+  it("pays out a settled market once", () => {
+    const pools: Pools = {
+      "m-1": full("m-1", { no, settledTx: hash("1") }),
+      "m-2": full("m-2", { no, settledTx: hash("2"), paidOut: true }),
+    };
+    expect(plan([market("m-1", "resolved"), market("m-2", "resolved")], pools).payOut.map((m) => m.id)).toEqual(["m-1"]);
   });
 });
 

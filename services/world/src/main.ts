@@ -1,5 +1,5 @@
 import { llmFromEnv } from "@oddsville/agents";
-import { addGift, addProofLink, loadState, openDb, saveState } from "@oddsville/db";
+import { addGift, addProofLink, listGuests, loadState, openDb, saveState } from "@oddsville/db";
 import { asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
 import { createVenue, loadDeployment as loadPoolContracts, spaceSeed, walletSpace } from "@oddsville/uniswap";
@@ -127,24 +127,26 @@ const ens = await records();
 
 /** Markets on Uniswap v4. Only the deployed town writes there, like ENS. */
 async function markets() {
-  const { odd, hook } = loadPoolContracts();
+  const { odd, hook, book } = loadPoolContracts();
   const { SEPOLIA_RPC_URL: rpcUrl, SEPOLIA_DEPLOYER_KEY: key, ENS_AGENT_SEED: seed } = process.env;
-  if (process.env.UNISWAP_WRITE !== "true" || !odd || !hook || !rpcUrl || !key || !seed) return undefined;
+  if (process.env.UNISWAP_WRITE !== "true" || !odd || !hook || !book || !rpcUrl || !key || !seed) return undefined;
   const space = walletSpace(process.env);
   if (space) log(`uniswap: trading wallets in the "${space}" space, apart from the live town`);
   const venue = await createVenue({
     rpcUrl,
-    deployment: { odd, hook },
+    deployment: { odd, hook, book },
     townKey: asKey(key),
     seed: spaceSeed(asKey(seed), space),
+    namespace: space ? `local/${space}` : "season-2",
     residents: town.personas.map((p) => p.id),
     load: () => loadState(database.db, "uniswap.pools"),
     save: (pools) => saveState(database.db, "uniswap.pools", pools),
     log,
     onProof: ({ feature, hash }) => addProofLink(database.db, { feature, network: "sepolia", ref: hash, url: etherscanTx(hash) }),
     onGift: (gift) => addGift(database.db, gift),
+    holders: async () => (await listGuests(database.db)).map((g) => g.address as `0x${string}`),
   });
-  return { venue, contracts: { odd, hook } };
+  return { venue, contracts: { odd, hook, book } };
 }
 const uniswap = await markets();
 

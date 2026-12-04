@@ -17,6 +17,8 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import {
+  bookAbi,
+  bookIdOf,
   erc20Abi,
   hookAbi,
   liquidityRouterAbi,
@@ -26,8 +28,8 @@ import {
   SEPOLIA_V4,
   stateViewAbi,
   swapRouterAbi,
+  OUTCOME,
   tokenAbi,
-  townToken,
 } from "./contracts";
 import { bandLimits, bandTicks, FEE, poolPrice, quoteYes, sortPair, sqrtPriceX96, TICK_SPACING, yesFromSqrtPrice } from "./math";
 import { plan, Pool, Pools, ready, tradeSize } from "./plan";
@@ -35,22 +37,24 @@ import { plan, Pool, Pools, ready, tradeSize } from "./plan";
 const UNIT = 10n ** 18n;
 /** Liquidity spread over the YES band: a 10 dollar trade moves a 70% market about 4 points. */
 const LIQUIDITY = 400n * UNIT;
+/** Dollars the town splits into YES and NO to seed each pool; it keeps the NO side. */
 const TOWN_YES = 2_000n * UNIT;
 const TOWN_DOLLARS = 1_000_000n * UNIT;
-const RESIDENT_YES = 50n * UNIT;
 const RESIDENT_DOLLARS = 300n * UNIT;
 const LOW_DOLLARS = 100n * UNIT;
-/** What a visitor gets: dollars to bet with, YES shares to bet NO with, and gas. */
+/** What a visitor gets: dollars to bet with, and gas. */
 export const GUEST_DOLLARS = 100n * UNIT;
-export const GUEST_YES = 20n * UNIT;
 const GUEST_GAS = parseEther("0.001");
 const LOW_GAS = parseEther("0.0004");
 /** The pool's liquidity in whole tokens, for quotes. */
 const LIQUIDITY_TOKENS = Number(LIQUIDITY / UNIT);
 
-export type Contracts = { odd: Address; hook: Address };
-export type Proof = { feature: "uniswap_pool" | "uniswap_swap" | "uniswap_close"; hash: Hex };
-/** A token the town gave away: "odd" for the dollar, or a market id for its YES shares. */
+export type Contracts = { odd: Address; hook: Address; book: Address };
+export type Proof = {
+  feature: "uniswap_pool" | "uniswap_swap" | "uniswap_close" | "market_split" | "market_settle" | "market_redeem";
+  hash: Hex;
+};
+/** A token the town gave away: "odd" for the dollar. */
 export type Gift = { owner: Address; asset: string; amount: bigint };
 
 type Options = {
@@ -64,11 +68,23 @@ type Options = {
   log: (message: string) => void;
   onProof?: (proof: Proof) => Promise<void> | void;
   onGift?: (gift: Gift) => Promise<void> | void;
+  /** Keeps this run's markets apart from other runs' in the shared MarketBook, e.g. "season-2". */
+  namespace: string;
+  /** Visitor wallets, so a settled market pays them out too. */
+  holders?: () => Promise<Address[]>;
+};
+
+/** Where the result of each market was decided on Hedera: the consensus timestamps the chain will cite. */
+export type HederaRefs = {
+  closing: (marketId: string) => Promise<string | undefined>;
+  deciding: (market: Market) => Promise<string | undefined>;
 };
 
 export type TradeResult = { hash: Hex; priceAfter: number; spent: number };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** The holdings key for a market's NO shares. */
+export const noAsset = (marketId: string) => `${marketId}:no`;
 
 /** The town's prediction markets on Uniswap v4: one pool per market, residents trading from their own wallets. */
 export async function createVenue(options: Options) {
@@ -100,6 +116,7 @@ export async function createVenue(options: Options) {
     });
     return syncing;
   };
+  const bookId = (marketId: string) => bookIdOf(marketId, options.namespace);
   const guestAccount = (token: string) => privateKeyToAccount(keccak256(encodePacked(["bytes32", "string"], [options.seed, `guest:${token}`])));
 
   /** Sends one transaction from a wallet and waits for it, behind that wallet's earlier ones. */
@@ -146,25 +163,26 @@ export async function createVenue(options: Options) {
   async function openPool(market: Market) {
     let pool = pools[market.id];
     if (!pool) {
-      const receipt = await confirm(town, () =>
-        townWallet.deployContract({
-          abi: tokenAbi,
-          bytecode: townToken.bytecode,
-          args: [`Oddsville YES ${market.id}`, `YES-${market.id}`, town.address],
-        }),
-        "deploy YES",
-      );
-      const yes = receipt.contractAddress;
-      if (!yes) throw new Error("the YES token has no address");
+      const id = bookId(market.id);
+      let [yes, no] = await client.readContract({ address: deployment.book, abi: bookAbi, functionName: "markets", args: [id] });
+      if (/^0x0+$/.test(yes)) {
+        await confirm(town, () => townWallet.writeContract({ address: deployment.book, abi: bookAbi, functionName: "create", args: [id, market.id] }), "create");
+        [yes, no] = await client.readContract({ address: deployment.book, abi: bookAbi, functionName: "markets", args: [id] });
+      }
       const [currency0, currency1] = sortPair(yes, deployment.odd);
       const key = { currency0, currency1, fee: FEE, tickSpacing: TICK_SPACING, hooks: deployment.hook };
-      pool = await update(market.id, { marketId: market.id, yes, yesIsToken0: same(currency0, yes), key, poolId: poolIdOf(key) });
-      log(`uniswap: YES token for ${market.id} at ${yes}`);
+      pool = await update(market.id, { marketId: market.id, yes, no, yesIsToken0: same(currency0, yes), key, poolId: poolIdOf(key) });
+      log(`uniswap: ${market.id} in the book, YES ${yes}, NO ${no}`);
     }
     const { key, yes, yesIsToken0 } = pool;
     if (!key) throw new Error(`pool for ${market.id} has no key`);
     if (!pool.initialized) {
-      await mint(yes, town.address, TOWN_YES);
+      // The town's YES comes from splitting dollars in the book, so every share is backed; it keeps the NO.
+      if ((await balanceOf(yes, town.address)) < TOWN_YES) {
+        await topUpDollars(town.address, TOWN_YES, TOWN_DOLLARS);
+        await approveOnce(town, deployment.odd, deployment.book);
+        await confirm(town, () => townWallet.writeContract({ address: deployment.book, abi: bookAbi, functionName: "split", args: [bookId(market.id), TOWN_YES] }), "split");
+      }
       const price = sqrtPriceX96(poolPrice(market.openingProbability, yesIsToken0));
       const receipt = await confirm(town, () =>
         townWallet.writeContract({ address: SEPOLIA_V4.poolManager, abi: poolManagerAbi, functionName: "initialize", args: [key, price] }),
@@ -189,10 +207,10 @@ export async function createVenue(options: Options) {
     for (const residentId of [...residents].filter((id) => !pool?.funded.includes(id))) {
       const account = residentAccount(residentId);
       await topUpGas(account.address);
-      await mint(yes, account.address, RESIDENT_YES, market.id);
       await topUpDollars(account.address, LOW_DOLLARS, RESIDENT_DOLLARS, "odd");
       await approveOnce(account, yes, SEPOLIA_V4.swapRouter);
       await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
+      await approveOnce(account, deployment.odd, deployment.book);
       pool = await update(market.id, { funded: [...(pool?.funded ?? []), residentId] });
     }
   }
@@ -209,6 +227,41 @@ export async function createVenue(options: Options) {
     log(`uniswap: ${market.id} closed after Hedera ${hederaRef}: ${receipt.transactionHash}`);
   }
 
+  /** Puts the town's verdict in the book, citing the Hedera consensus time of the message that decided it. */
+  async function settle(market: Market, hederaRef: string) {
+    const outcome = market.cancelled ? OUTCOME.void : market.outcome === "yes" ? OUTCOME.yes : OUTCOME.no;
+    const id = bookId(market.id);
+    let hash: Hex | undefined;
+    if ((await client.readContract({ address: deployment.book, abi: bookAbi, functionName: "outcomeOf", args: [id] })) === OUTCOME.open) {
+      const receipt = await confirm(town, () =>
+        townWallet.writeContract({ address: deployment.book, abi: bookAbi, functionName: "settle", args: [id, outcome, hederaRef] }),
+        "settle",
+      );
+      hash = receipt.transactionHash;
+      await options.onProof?.({ feature: "market_settle", hash });
+      log(`uniswap: ${market.id} settled ${market.cancelled ? "void" : market.outcome} after Hedera ${hederaRef}: ${hash}`);
+    }
+    await update(market.id, { settledTx: hash ?? pools[market.id]?.settledTx ?? (`0x${"0".repeat(64)}` as Hex) });
+  }
+
+  /** Pays every known holder of a settled market; the town sends the transactions, the money goes to the holder. */
+  async function payOut(market: Market) {
+    const id = bookId(market.id);
+    const owners = [town.address, ...[...residents].map((r) => residentAccount(r).address), ...((await options.holders?.()) ?? [])];
+    for (const owner of new Set(owners.map((o) => o.toLowerCase() as Address))) {
+      const pool = pools[market.id];
+      const held = pool?.no ? (await balanceOf(pool.yes, owner)) + (await balanceOf(pool.no, owner)) : 0n;
+      if (held === 0n) continue;
+      const receipt = await confirm(town, () =>
+        townWallet.writeContract({ address: deployment.book, abi: bookAbi, functionName: "redeem", args: [id, owner] }),
+        "redeem",
+      );
+      await options.onProof?.({ feature: "market_redeem", hash: receipt.transactionHash });
+    }
+    await update(market.id, { paidOut: true });
+    log(`uniswap: ${market.id} paid out`);
+  }
+
   async function priceOf(pool: Pool): Promise<number | undefined> {
     if (!ready(pool)) return undefined;
     const [sqrt] = await client.readContract({ address: SEPOLIA_V4.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [pool.poolId] });
@@ -218,10 +271,21 @@ export async function createVenue(options: Options) {
   function tradeAs(account: Account, trade: { marketId: string; side: Side; amount: number }) {
     return (async (): Promise<TradeResult | undefined> => {
       const pool = pools[trade.marketId];
-      if (!ready(pool) || pool.closedTx) return undefined;
-      const payWith = trade.side === "yes" ? deployment.odd : pool.yes;
-      const amount = tradeSize(trade.amount, await balanceOf(payWith, account.address));
+      if (!ready(pool) || pool.closedTx || pool.settledTx || !pool.no) return undefined;
+      const before = await balanceOf(deployment.odd, account.address);
+      const amount = tradeSize(trade.amount, before);
       if (amount === 0n) return undefined;
+      // YES buys shares with dollars. NO splits dollars into YES and NO in the book, then sells the YES.
+      if (trade.side === "no") {
+        await approveOnce(account, deployment.odd, deployment.book);
+        await approveOnce(account, pool.yes, SEPOLIA_V4.swapRouter);
+        const split = await confirm(account, () =>
+          walletOf(account).writeContract({ address: deployment.book, abi: bookAbi, functionName: "split", args: [bookId(trade.marketId), amount] }),
+          "split",
+        );
+        await options.onProof?.({ feature: "market_split", hash: split.transactionHash });
+      }
+      const payWith = trade.side === "yes" ? deployment.odd : pool.yes;
       const receipt = await confirm(account, () =>
         walletOf(account).writeContract({ address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args: swapArgs(pool, payWith, amount) }),
         "swap",
@@ -230,7 +294,8 @@ export async function createVenue(options: Options) {
       if (priceAfter === undefined) throw new Error(`no price for ${trade.marketId}`);
       prices[trade.marketId] = priceAfter;
       await options.onProof?.({ feature: "uniswap_swap", hash: receipt.transactionHash });
-      return { hash: receipt.transactionHash, priceAfter, spent: Number(amount / 10n ** 12n) / 1e6 };
+      const spent = before - (await balanceOf(deployment.odd, account.address));
+      return { hash: receipt.transactionHash, priceAfter, spent: Number(spent / 10n ** 12n) / 1e6 };
     })();
   }
 
@@ -247,9 +312,9 @@ export async function createVenue(options: Options) {
 
   return {
     /** Opens pools for new markets and closes those whose closing event Hedera has confirmed. */
-    sync: (markets: Market[], closingRef: (marketId: string) => Promise<string | undefined>) =>
+    sync: (markets: Market[], refs: HederaRefs) =>
       once(async () => {
-        const { open, close } = plan(markets, pools, [...residents]);
+        const { open, close, settle: toSettle } = plan(markets, pools, [...residents]);
         for (const market of open) {
           try {
             await openPool(market);
@@ -258,11 +323,17 @@ export async function createVenue(options: Options) {
           }
         }
         for (const market of close) {
-          const ref = await closingRef(market.id);
+          const ref = await refs.closing(market.id);
           if (ref) await closePool(market, ref);
         }
+        for (const market of toSettle) {
+          const ref = await refs.deciding(market);
+          if (ref) await settle(market, ref);
+        }
+        // Planned again, so a market settled just now is paid out in the same pass.
+        for (const market of plan(markets, pools, [...residents]).payOut) await payOut(market);
       }),
-    /** A resident's bet: YES spends dollars on shares, NO sells shares for dollars. */
+    /** A resident's bet: YES buys YES shares with dollars; NO splits dollars and sells the YES half, keeping NO. */
     trade: (trade: { residentId: string; marketId: string; side: Side; amount: number }) =>
       residents.has(trade.residentId) ? tradeAs(residentAccount(trade.residentId), trade) : Promise.resolve(undefined),
     /** A visitor's bet from their guest wallet. */
@@ -284,20 +355,12 @@ export async function createVenue(options: Options) {
         await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
       }
     },
-    /** YES shares for a visitor's first NO bet on a market. */
-    giveYes: async (token: string, marketId: string) => {
-      {
-        const pool = pools[marketId];
-        if (!ready(pool)) throw new Error(`no pool for ${marketId}`);
-        const account = guestAccount(token);
-        await topUpGas(account.address);
-        await mint(pool.yes, account.address, GUEST_YES, marketId);
-        await approveOnce(account, pool.yes, SEPOLIA_V4.swapRouter);
-      }
-    },
-    /** Every owner's dollars and YES shares, read in one call. */
+    /** Every owner's dollars and shares, read in one call: "odd", a market id for YES, `${id}:no` for NO. */
     async holdings(owners: Address[]): Promise<Map<string, Map<string, bigint>>> {
-      const tokens: [string, Address][] = [["odd", deployment.odd], ...Object.values(pools).map((p): [string, Address] => [p.marketId, p.yes])];
+      const tokens: [string, Address][] = [
+        ["odd", deployment.odd],
+        ...Object.values(pools).flatMap((p): [string, Address][] => [[p.marketId, p.yes], ...(p.no ? [[noAsset(p.marketId), p.no] as [string, Address]] : [])]),
+      ];
       const calls = owners.flatMap((owner) =>
         tokens.map(([, token]) => ({ address: token, abi: erc20Abi, functionName: "balanceOf" as const, args: [owner] as const })),
       );

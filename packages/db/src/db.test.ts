@@ -11,6 +11,7 @@ import {
   renameGuest,
   touchClaim,
   closingConsensus,
+  decidingConsensus,
   backoffMs,
   acquireLease,
   confirmEvents,
@@ -105,6 +106,16 @@ describe("events", () => {
     await confirmEvents(scratch.db, ["c-1"], { topicId: "0.0.5", consensusTimestamp: "9.000000001", sequenceNumber: 3 });
     expect(await closingConsensus(scratch.db, "m-1")).toBe("9.000000001");
     expect(await closingConsensus(scratch.db, "m-2")).toBeUndefined();
+  });
+
+  it("finds when Hedera confirmed a market's result, or its calling off", async () => {
+    const resolved: WorldEvent = { id: "r-9", tick: 2, day: 1, minute: 380, type: "market_resolved", marketId: "m-9", outcome: "no" };
+    const closed: WorldEvent = { id: "c-9", tick: 1, day: 1, minute: 370, type: "market_closed", marketId: "m-9" };
+    await insertEvents(scratch.db, [closed, resolved]);
+    await confirmEvents(scratch.db, ["c-9"], { topicId: "0.0.5", consensusTimestamp: "10.1", sequenceNumber: 4 });
+    await confirmEvents(scratch.db, ["r-9"], { topicId: "0.0.5", consensusTimestamp: "11.2", sequenceNumber: 5 });
+    expect(await decidingConsensus(scratch.db, { id: "m-9" })).toBe("11.2");
+    expect(await decidingConsensus(scratch.db, { id: "m-9", cancelled: true })).toBe("10.1");
   });
 
   it("accepts an empty batch", async () => {

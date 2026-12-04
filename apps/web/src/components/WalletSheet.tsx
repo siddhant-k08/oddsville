@@ -122,7 +122,7 @@ export function WalletSheet({ me, token, questions, claim, onMe, onClose }: Prop
               {Object.entries(me.shares).map(([marketId, n]) => (
                 <li key={marketId}>
                   <span>{questions[marketId] ?? marketId}</span>
-                  <strong>{n.toFixed(2)} YES</strong>
+                  <strong>{[n.yes ? `${n.yes.toFixed(2)} YES` : "", n.no ? `${n.no.toFixed(2)} NO` : ""].filter(Boolean).join(", ")}</strong>
                 </li>
               ))}
             </ul>

@@ -28,7 +28,8 @@ export type Me = {
   name: string;
   funded: boolean;
   dollars: number;
-  shares: Record<string, number>;
+  /** YES and NO shares held, by market. */
+  shares: Record<string, { yes: number; no: number }>;
   rank: number | null;
   profit: number;
   canClaim: boolean;

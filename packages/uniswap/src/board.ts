@@ -8,7 +8,8 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 
 /**
  * Profit is what a player holds now minus what the town gave them, each asset at today's value: the dollar at 1,
- * a YES share at its pool price, or 1 or 0 once its market resolved. Untouched gifts are worth nothing either way.
+ * a YES share at its market's value (the pool price, then 1 or 0 once resolved, 0.5 if called off) and a NO share
+ * (asset `${id}:no`) at one minus that. Untouched gifts are worth nothing either way.
  */
 export function standings(players: Player[], held: Amounts, given: Amounts, values: Record<string, number>): Standing[] {
   const rows = players.map((player) => {
@@ -18,7 +19,7 @@ export function standings(players: Player[], held: Amounts, given: Amounts, valu
     const assets = new Set([...now.keys(), ...gifts.keys()]);
     let profit = 0;
     for (const asset of assets) {
-      const value = asset === "odd" ? 1 : (values[asset] ?? 0);
+      const value = asset === "odd" ? 1 : asset.endsWith(":no") ? 1 - (values[asset.slice(0, -3)] ?? 1) : (values[asset] ?? 0);
       profit += tokens((now.get(asset) ?? 0n) - (gifts.get(asset) ?? 0n)) * value;
     }
     return { ...player, profit: Math.round(profit * 100) / 100, dollars: tokens(now.get("odd") ?? 0n) };

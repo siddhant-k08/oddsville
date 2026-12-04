@@ -46,10 +46,6 @@ function fakeVenue(db: Db) {
       add(addressOf(token), "odd", dollars);
       await addGift(db, { owner: addressOf(token), asset: "odd", amount: dollars });
     },
-    async giveYes(token: string, marketId: string) {
-      add(addressOf(token), marketId, 20n * UNIT);
-      await addGift(db, { owner: addressOf(token), asset: marketId, amount: 20n * UNIT });
-    },
     async holdings(owners: string[]) {
       return new Map(owners.map((o) => [o.toLowerCase(), new Map(balances.get(o.toLowerCase()) ?? [])]));
     },
@@ -60,8 +56,8 @@ function fakeVenue(db: Db) {
         add(owner, "odd", -units);
         add(owner, bet.marketId, units);
       } else {
-        add(owner, bet.marketId, -units);
-        add(owner, "odd", (units * 7n) / 10n);
+        add(owner, "odd", -(units * 3n) / 10n);
+        add(owner, `${bet.marketId}:no`, units);
       }
       price[bet.marketId] = (price[bet.marketId] ?? 0.7) + (bet.side === "yes" ? 0.01 : -0.01);
       return { hash: `0x${"1".repeat(64)}` as `0x${string}`, priceAfter: price[bet.marketId] ?? 0, spent: bet.amount };
@@ -150,7 +146,7 @@ describe("guest desk", () => {
     await refused(guests.trade(token(1), { marketId: "m-1", side: "yes", amount: 7 }), 400);
     await refused(guests.trade(token(1), { marketId: "m-2", side: "yes", amount: 5 }), 409);
     const done = await guests.trade(token(1), { marketId: "m-1", side: "yes", amount: 10 });
-    expect(done).toMatchObject({ priceAfter: 0.71, me: { dollars: 90, shares: { "m-1": 10 } } });
+    expect(done).toMatchObject({ priceAfter: 0.71, me: { dollars: 90, shares: { "m-1": { yes: 10, no: 0 } } } });
     expect(recorded).toMatchObject([{ visitor: "Sid", marketId: "m-1", side: "yes", amount: 10 }]);
     await refused(guests.trade(token(1), { marketId: "m-1", side: "yes", amount: 5 }), 429);
   });
@@ -192,10 +188,16 @@ describe("guest desk", () => {
     await guests.whisper(token(1), "And sell later");
   });
 
-  it("gives YES shares for the first NO bet on a market, and only once", async () => {
+  it("pays for NO bets in ODD and shows the NO shares held", async () => {
     const guests = desk();
     await guests.claim(token(1), undefined, "1.1.1.1");
-    await guests.trade(token(1), { marketId: "m-1", side: "no", amount: 20 });
+    const done = await guests.trade(token(1), { marketId: "m-1", side: "no", amount: 20 });
+    expect(done.me.shares).toEqual({ "m-1": { yes: 0, no: 20 } });
+    expect(done.me.dollars).toBe(94);
+    for (let i = 0; i < 13; i++) {
+      clock += 31_000;
+      await guests.trade(token(1), { marketId: "m-1", side: "no", amount: 20 });
+    }
     clock += 31_000;
     await refused(guests.trade(token(1), { marketId: "m-1", side: "no", amount: 20 }), 400);
   });

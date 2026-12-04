@@ -1,5 +1,5 @@
 import { adminRoutes } from "./admin";
-import { addGift, addProofLink, closingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addGift, addProofLink, closingConsensus, decidingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
@@ -259,7 +259,10 @@ export async function startService(options: Options) {
     ? createLoop({
         delayMs: () => uniswap.everyMs ?? POOLS_MS,
         run: async () => {
-          await uniswap.venue.sync(town.view().markets, (marketId) => closingConsensus(db, marketId));
+          await uniswap.venue.sync(town.view().markets, {
+            closing: (marketId) => closingConsensus(db, marketId),
+            deciding: (market) => decidingConsensus(db, market),
+          });
           await uniswap.venue.readPrices();
         },
         onError: (e) => log(`uniswap: ${describeError(e)}`),

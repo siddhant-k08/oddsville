@@ -30,4 +30,12 @@ describe("standings", () => {
     expect(standings(players.slice(1, 2), held, given, { "m-1": 1 })[0]?.profit).toBe(3.5);
     expect(standings(players.slice(1, 2), held, given, { "m-1": 0 })[0]?.profit).toBe(-10);
   });
+
+  it("values NO at one minus the YES value", () => {
+    const held = amounts({ "0xbb": { odd: 94, "m-1:no": 20 } });
+    const given = amounts({ "0xbb": { odd: 100 } });
+    expect(standings(players.slice(1, 2), held, given, { "m-1": 0.7 })[0]?.profit).toBe(0);
+    expect(standings(players.slice(1, 2), held, given, { "m-1": 0 })[0]?.profit).toBe(14);
+    expect(standings(players.slice(1, 2), held, given, { "m-1": 0.5 })[0]?.profit).toBe(4);
+  });
 });

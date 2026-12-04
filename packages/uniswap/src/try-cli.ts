@@ -19,14 +19,15 @@ const env = z
   .parse(process.env);
 const [marketId, residentId = "juno"] = process.argv.slice(2);
 if (!marketId) throw new Error("usage: pnpm uniswap:try <marketId> [residentId]");
-const { odd, hook } = loadDeployment();
-if (!odd || !hook) throw new Error("run pnpm uniswap:setup first");
+const { odd, hook, book } = loadDeployment();
+if (!odd || !hook || !book) throw new Error("run pnpm uniswap:setup first");
 const body = (await (await fetch(`${env.TOWN_URL}/uniswap`)).json()) as { pools: unknown };
 const venue = await createVenue({
   rpcUrl: env.SEPOLIA_RPC_URL,
-  deployment: { odd, hook },
+  deployment: { odd, hook, book },
   townKey: asKey(env.SEPOLIA_DEPLOYER_KEY),
   seed: env.ENS_AGENT_SEED as `0x${string}`,
+  namespace: "season-2",
   residents: [residentId],
   load: async () => Pools.parse(body.pools),
   save: async () => {},

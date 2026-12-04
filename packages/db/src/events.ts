@@ -58,12 +58,18 @@ export async function hasEvents(db: Db): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** When Hedera confirmed that a market closed, if it has. */
-export async function closingConsensus(db: Db, marketId: string): Promise<string | undefined> {
+async function marketConsensus(db: Db, type: "market_closed" | "market_resolved", marketId: string): Promise<string | undefined> {
   const rows = await db
     .select()
     .from(events)
-    .where(and(eq(events.type, "market_closed"), isNotNull(events.consensusTimestamp), sql`${events.payload}->>'marketId' = ${marketId}`))
+    .where(and(eq(events.type, type), isNotNull(events.consensusTimestamp), sql`${events.payload}->>'marketId' = ${marketId}`))
     .limit(1);
   return rows[0]?.consensusTimestamp ?? undefined;
 }
+
+/** When Hedera confirmed that a market closed, if it has. */
+export const closingConsensus = (db: Db, marketId: string) => marketConsensus(db, "market_closed", marketId);
+
+/** When Hedera confirmed a market's result: its resolution, or for a called-off market, its closing. */
+export const decidingConsensus = (db: Db, market: { id: string; cancelled?: boolean | undefined }) =>
+  marketConsensus(db, market.cancelled ? "market_closed" : "market_resolved", market.id);
