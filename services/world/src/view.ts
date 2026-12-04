@@ -9,12 +9,13 @@ export type TownState = Omit<TownView, "tickMs">;
 export function publicView(world: World): TownState {
   return structuredClone({
     clock: world.clock,
-    residents: world.residents.map(({ persona, location, money }) => ({
+    residents: world.residents.map(({ persona, location, money, newcomer }) => ({
       id: persona.id,
       name: persona.name,
       job: persona.job,
       location,
       money,
+      ...(newcomer ? { look: newcomer.look, by: newcomer.by } : {}),
     })),
     businesses: world.businesses.map(({ location, ownerId, open }) => ({ location, ownerId, open })),
     partners: Object.entries(world.relationships)

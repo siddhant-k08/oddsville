@@ -36,7 +36,8 @@ export function ResidentPanel(props: Props) {
   const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
-  const ensName = ensParent ? `${resident.id}.${ensParent}` : null;
+  // Newcomers have no ENS name of their own yet.
+  const ensName = ensParent && !resident.by ? `${resident.id}.${ensParent}` : null;
   const record = (key: string) => ens?.records[`oddsville.${key}`];
 
   useEffect(() => {
@@ -49,10 +50,11 @@ export function ResidentPanel(props: Props) {
     <aside className="panel" aria-label={`${resident.name}'s profile`}>
       <div className="panel-grip" aria-hidden="true" />
       <header className="panel-head">
-        <img className="portrait" src={portraitOf(resident.id)} alt="" width={72} height={72} />
+        <img className="portrait" src={portraitOf(resident.id, resident.look)} alt="" width={72} height={72} />
         <div className="panel-who">
           <h2>{resident.name}</h2>
           <p className="panel-job">{resident.job}</p>
+          {resident.by && <p className="panel-by">Newcomer, brought by {resident.by}</p>}
           {ensName && (
             <a className="panel-ens" href={ens?.profile ?? `https://sepolia.app.ens.domains/${ensName}`} target="_blank" rel="noreferrer">
               {ensName}

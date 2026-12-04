@@ -547,6 +547,59 @@ button.archive-card {
   background: var(--green);
 }
 
+/* ---- move-in sheet ---- */
+
+.panel-by {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.suggest-fields .text-field {
+  margin-top: 0;
+  font-weight: 400;
+  font-size: 16px;
+}
+
+.field-hint {
+  color: var(--red);
+  font-weight: 400;
+  font-size: 12.5px;
+}
+
+.looks {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.looks button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), border-color 160ms ease;
+}
+
+.looks button:active {
+  transform: scale(0.95);
+}
+
+.looks button[aria-checked="true"] {
+  border-color: var(--ink);
+  background: var(--sun-soft);
+}
+
+.looks img {
+  width: 80%;
+  height: auto;
+}
+
 /* ---- suggest sheet ---- */
 
 .choice.kinds {

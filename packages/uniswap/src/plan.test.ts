@@ -35,6 +35,12 @@ describe("plan", () => {
     expect(open.map((m) => m.id)).toEqual(["m-1", "m-2"]);
   });
 
+  it("funds a newcomer in every pool that is already trading", () => {
+    const pools: Pools = { "m-1": full("m-1") };
+    expect(plan([market("m-1", "open")], pools, ["mara"]).open).toEqual([]);
+    expect(plan([market("m-1", "open")], pools, ["mara", "ada"]).open.map((m) => m.id)).toEqual(["m-1"]);
+  });
+
   it("closes the pools of markets that stopped trading, once", () => {
     const pools: Pools = { "m-1": full("m-1"), "m-2": full("m-2", { closedTx: `0x${"2".repeat(64)}` }) };
     const { close } = plan([market("m-1", "closed"), market("m-2", "resolved"), market("m-3", "closed")], pools);

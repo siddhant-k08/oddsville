@@ -15,6 +15,8 @@ export function dueResidents(world: World, state: AgentsState): string[] {
     .map((resident, index) => ({ resident, index }))
     .filter(({ resident }) => activeStep(resident.persona.routine, minute).activity !== "sleep");
   const urgent = awake.filter(({ resident }) => state.minds[resident.persona.id]?.urgent);
-  const scheduled = awake.filter((a) => a.index % 2 === slot && !urgent.includes(a));
+  // Newcomers think half as often as the founding residents unless something happens to them.
+  const evenHour = Math.floor(minute / 60) % 2 === 0;
+  const scheduled = awake.filter((a) => a.index % 2 === slot && !urgent.includes(a) && (!a.resident.newcomer || evenHour));
   return [...urgent, ...scheduled].slice(0, MAX_PER_TURN).map((a) => a.resident.persona.id);
 }

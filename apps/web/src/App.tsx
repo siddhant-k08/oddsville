@@ -4,6 +4,7 @@ import { Board } from "./components/Board";
 import { HederaLog } from "./components/HederaLog";
 import { ArchiveSheet } from "./components/ArchiveSheet";
 import { MarketSheet } from "./components/MarketSheet";
+import { MoveInSheet } from "./components/MoveInSheet";
 import { SuggestSheet } from "./components/SuggestSheet";
 import { ResidentPanel, type Asked } from "./components/ResidentPanel";
 import { WalletSheet } from "./components/WalletSheet";
@@ -55,7 +56,7 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const world = useRef<TownWorld | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | { kind: "move-in" } | null>(null);
   const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
   const phone = useMedia(PHONE);
@@ -133,6 +134,14 @@ export function App() {
     setSelected(null);
     setSheet({ kind: "archive" });
   };
+  const openMoveIn = () => {
+    setSelected(null);
+    setSheet({ kind: "move-in" });
+  };
+  const meet = (id: string) => {
+    setSheet(null);
+    setSelected(id);
+  };
   const archived = useMemo(() => archivedMarkets(view?.markets ?? []), [view?.markets]);
   const sheetMarket = sheet?.kind === "market" ? view?.markets.find((m) => m.id === sheet.id) : undefined;
   const questions = useMemo(() => Object.fromEntries((view?.markets ?? []).map((m) => [m.id, m.question])), [view?.markets]);
@@ -159,6 +168,7 @@ export function App() {
           onWallet={openWallet}
           onSuggest={openSuggest}
           onArchive={openArchive}
+          onMoveIn={openMoveIn}
         />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
@@ -171,7 +181,9 @@ export function App() {
       <p className="credit">3D models by Kenney (CC0)</p>
       {sheet && view && (sheet.kind !== "market" || sheetMarket) && (
         <div ref={panel} className="panel-wrap">
-          {sheet.kind === "archive" ? (
+          {sheet.kind === "move-in" ? (
+            <MoveInSheet residents={view.residents} me={guest.me} token={guest.token} onPlay={openWallet} onArrived={meet} onClose={closeSheet} />
+          ) : sheet.kind === "archive" ? (
             <ArchiveSheet markets={archived} onMarket={openMarket} onClose={closeSheet} />
           ) : sheet.kind === "suggest" ? (
             <SuggestSheet view={view} me={guest.me} token={guest.token} onPlay={openWallet} onOpened={openMarket} onClose={closeSheet} />

@@ -1,4 +1,4 @@
-import { Side, Suggestion } from "@oddsville/shared";
+import { MoveIn, Side, Suggestion } from "@oddsville/shared";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { visitorOf } from "../ask/demo";
@@ -43,6 +43,11 @@ export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
     const suggestion = Suggestion.safeParse(await body(c));
     if (!suggestion.success) throw new Refusal(400, "Pick a kind of market, its residents and a close day.");
     return c.json(await desk.suggest(tokenOf(c), suggestion.data));
+  });
+  app.post("/guest/move-in", async (c) => {
+    const request = MoveIn.safeParse(await body(c));
+    if (!request.success) throw new Refusal(400, "Send a name, a job, a one-line personality and a look.");
+    return c.json(await desk.moveIn(tokenOf(c), request.data));
   });
   app.get("/quote", async (c) => {
     const side = Side.safeParse(c.req.query("side"));

@@ -12,6 +12,10 @@ export const PublicResident = z.object({
   job: z.string(),
   location: LocationId,
   money: z.number(),
+  /** A newcomer's Kenney character; founding residents have their own. */
+  look: z.string().optional(),
+  /** Who brought a newcomer to town. */
+  by: z.string().optional(),
 });
 export type PublicResident = z.infer<typeof PublicResident>;
 

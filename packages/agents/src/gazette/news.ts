@@ -4,6 +4,7 @@ import type { WorldEvent, WorldEventType } from "@oddsville/shared";
 /** The kinds of public event worth printing. */
 export const NEWSWORTHY: WorldEventType[] = [
   "resident_talked",
+  "resident_arrived",
   "relationship_changed",
   "business_status_changed",
   "market_opened",
@@ -22,6 +23,8 @@ export function newsLine(world: World, event: WorldEvent): string {
     switch (event.type) {
       case "resident_talked":
         return `${nameOf(event.residentId)} told ${nameOf(event.to)}: "${event.text}"`;
+      case "resident_arrived":
+        return `${event.name}, a new ${event.job.toLowerCase()}, moved to town.`;
       case "relationship_changed":
         return `${nameOf(event.a)} and ${nameOf(event.b)} are now ${event.status}.`;
       case "business_status_changed":

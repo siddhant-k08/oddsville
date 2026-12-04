@@ -33,6 +33,8 @@ const MODE: Record<string, string> = { truth: "true", lie: "a lie", refuse: "a r
 export function describeEvent(event: WorldEvent, names: Names): string {
   const who = (id: string) => nameOf(names, id);
   switch (event.type) {
+    case "resident_arrived":
+      return `${event.name} the ${event.job.toLowerCase()} moved in, brought by ${event.by}`;
     case "resident_moved":
       return `${who(event.residentId)} went to ${placeName(event.to)}`;
     case "resident_talked":
@@ -67,6 +69,7 @@ export function describeEvent(event: WorldEvent, names: Names): string {
 /** Which event speaks for a whole message: news first, routine last. */
 const WEIGHT: Record<WorldEvent["type"], number> = {
   receipt_revealed: 0,
+  resident_arrived: 1,
   market_resolved: 1,
   market_opened: 2,
   paid_answer: 3,

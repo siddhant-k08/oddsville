@@ -74,6 +74,15 @@ function notices(world: World, event: WorldEvent): Notice[] {
       const text = `A visitor, ${event.visitor}, bet ${event.side.toUpperCase()} on "${question(event.marketId)}". It is now ${odds}% yes.`;
       return subjects.map((id) => ({ id, text }));
     }
+    case "resident_arrived": {
+      const place = event.home === "west_homes" ? "West Homes" : "East Homes";
+      return [
+        ...world.residents
+          .filter((r) => r.persona.id !== event.residentId)
+          .map((r) => ({ id: r.persona.id, text: `A newcomer, ${event.name} (${event.job}), moved into ${place}.` })),
+        { id: event.residentId, text: `You just moved into ${place} in Oddsville. You know nobody yet.`, urgent: true },
+      ];
+    }
     case "resident_moved":
     case "resident_worked":
     case "market_closed":

@@ -19,6 +19,15 @@ function event<T extends string, S extends z.ZodRawShape>(type: T, shape: S) {
 }
 
 export const WorldEvent = z.discriminatedUnion("type", [
+  // A visitor's newcomer moved in. Their name, job and look are public; their persona is not.
+  event("resident_arrived", {
+    residentId: ResidentId,
+    name: z.string().min(1).max(12),
+    job: z.string().min(1),
+    home: LocationId,
+    look: z.string().min(1),
+    by: z.string().min(1).max(24),
+  }),
   event("resident_moved", { residentId: ResidentId, from: LocationId, to: LocationId }),
   event("resident_talked", { residentId: ResidentId, to: ResidentId, location: LocationId, text: SpeechText }),
   event("resident_worked", { residentId: ResidentId, location: LocationId, earned: Amount }),

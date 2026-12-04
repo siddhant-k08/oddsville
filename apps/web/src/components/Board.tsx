@@ -16,6 +16,7 @@ type Props = {
   onWallet: () => void;
   onSuggest: () => void;
   onArchive: () => void;
+  onMoveIn: () => void;
 };
 
 function status(market: Market, yes: number): string {
@@ -45,7 +46,7 @@ function MarketCard({ market, price, onOpen }: { market: Market; price: number |
 }
 
 /** The odds board: the town's name and clock, then every market still unsettled. */
-export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive }: Props) {
+export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive, onMoveIn }: Props) {
   const suggest = (
     <button type="button" className="market-card suggest-card" onClick={onSuggest}>
       <span className="suggest-plus" aria-hidden="true">
@@ -53,6 +54,15 @@ export function Board({ clock, tickMs, markets, archived, prices, connection, me
       </span>
       <span className="market-question">Suggest a market</span>
       <span className="market-status">Ask the Gazette about anyone in town</span>
+    </button>
+  );
+  const moveIn = (
+    <button type="button" className="market-card suggest-card" onClick={onMoveIn}>
+      <span className="suggest-plus" aria-hidden="true">
+        +
+      </span>
+      <span className="market-question">Move someone in</span>
+      <span className="market-status">Make your own resident</span>
     </button>
   );
   const archive = archived > 0 && (
@@ -78,12 +88,14 @@ export function Board({ clock, tickMs, markets, archived, prices, connection, me
             <MarketCard key={m.id} market={m} price={prices[m.id]} onOpen={() => onMarket(m.id)} />
           ))}
           {suggest}
+          {moveIn}
           {archive}
         </div>
       ) : (
         <>
           <p className="board-empty">The Gazette opens markets at 08:00, 12:00, 16:00 and 20:00.</p>
           {suggest}
+          {moveIn}
           {archive}
         </>
       )}

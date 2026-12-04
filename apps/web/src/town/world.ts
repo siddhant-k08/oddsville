@@ -32,7 +32,7 @@ import { buildings, parkedCars, PATCHES, streetDetails, trees, type Prop } from 
 import { cameraAt, clampRig, ease, HOME, pan, settled, turn, zoomAt, type Ground, type Rig } from "./rig";
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
-export type Resident = { id: string; name: string; location: LocationId };
+export type Resident = { id: string; name: string; location: LocationId; look?: string };
 
 const CHARACTERS: Record<string, string> = {
   mara: "chars/character-female-b",
@@ -42,7 +42,9 @@ const CHARACTERS: Record<string, string> = {
   juno: "chars/character-male-e",
   hollis: "chars/character-male-b",
 };
-export const portraitOf = (id: string) => `/kit/portraits/${(CHARACTERS[id] ?? "chars/character-male-b").split("/")[1]}.png`;
+/** A newcomer wears the character their visitor picked; everyone else their own. */
+const modelOf = (id: string, look?: string) => (look ? `chars/${look}` : (CHARACTERS[id] ?? "chars/character-male-b"));
+export const portraitOf = (id: string, look?: string) => `/kit/portraits/${modelOf(id, look).split("/")[1]}.png`;
 
 const PIECES: Record<PieceName, string> = {
   straight: "roads/road-straight",
@@ -355,7 +357,7 @@ export class TownWorld {
     }
   }
 
-  private addActor({ id, name, location }: Resident) {
+  private addActor({ id, name, location, look }: Resident) {
     const root = new Group();
     const spot = PLACES[location].stand;
     root.position.set(spot.x, 0, spot.z);
@@ -369,7 +371,7 @@ export class TownWorld {
     this.overlay.append(pill);
     const actor: Actor = { id, name, location, root, route: [], speed: WALK_SPEED, pill, width: 0 };
     this.actors.set(id, actor);
-    void copy(CHARACTERS[id] ?? "chars/character-male-b", true).then(({ scene, animations }) => {
+    void copy(modelOf(id, look), true).then(({ scene, animations }) => {
       if (this.disposed) return;
       scene.scale.setScalar(PERSON_SCALE);
       scene.traverse((node) => (node.userData.residentId = id));

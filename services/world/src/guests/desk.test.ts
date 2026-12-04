@@ -69,6 +69,7 @@ function fakeVenue(db: Db) {
     async quote() {
       return 0.74;
     },
+    addResident: (id: string) => added.push(id),
   };
   return venue as unknown as Venue;
 }
@@ -76,6 +77,8 @@ function fakeVenue(db: Db) {
 let clock = 1_000_000;
 const recorded: unknown[] = [];
 let suggested: Market[] = [];
+const moved: { name: string; by: string }[] = [];
+const added: string[] = [];
 const desk = () =>
   createGuestDesk({
     db: scratch.db,
@@ -84,6 +87,10 @@ const desk = () =>
       recordVisitorTrade: async (t) => {
         recorded.push(t);
         return [];
+      },
+      moveIn: async (request, by) => {
+        moved.push({ name: request.name, by: by.name });
+        return request.name === "Mara" ? { ok: false, reason: "Someone called Mara already lives in Oddsville." } : { ok: true, residentId: request.name.toLowerCase(), written: true };
       },
       // The town's own checks are tested in the engine; here a location question opens, a bakery one is refused.
       suggest: async (s, by) => {
@@ -109,6 +116,8 @@ describe("guest desk", () => {
     await scratch.reset();
     recorded.length = 0;
     suggested = [];
+    moved.length = 0;
+    added.length = 0;
     clock = 1_000_000;
   });
 
@@ -150,6 +159,17 @@ describe("guest desk", () => {
     await refused(guests.suggest(token(1), where), 429);
     clock += 24 * 60 * 60 * 1000;
     await guests.suggest(token(1), where);
+  });
+
+  it("moves a guest's newcomer in and has the venue fund them; passes on refusals", async () => {
+    const guests = desk();
+    const request = { name: "Ada", job: "barista", personality: "Quiet and watchful", look: "character-male-a" } as const;
+    await refused(guests.moveIn(token(1), request), 401);
+    await guests.claim(token(1), "Sid", "1.1.1.1");
+    expect(await guests.moveIn(token(1), request)).toEqual({ residentId: "ada" });
+    expect(moved).toEqual([{ name: "Ada", by: "Sid" }]);
+    expect(added).toEqual(["ada"]);
+    await refused(guests.moveIn(token(1), { ...request, name: "Mara" }), 409);
   });
 
   it("gives YES shares for the first NO bet on a market, and only once", async () => {

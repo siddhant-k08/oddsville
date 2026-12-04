@@ -128,6 +128,8 @@ export async function startService(options: Options) {
   const stats = { ticks: 0, tickErrors: 0, lastTickAt: startedAt, hcs: { sent: 0, failures: 0 } };
   // The clock slows down when the day's model quota is nearly spent.
   const interval = () => tickMs * town.status().llm.slowdown;
+  // Newcomers from before a restart trade too.
+  for (const { id } of town.view().residents) venue?.addResident(id);
   // The leaderboard opens with everyone level: whatever residents already hold counts as given.
   if (venue && !(await hasGifts(db))) {
     const owners = town.view().residents.map((r) => venue.residentAddress(r.id));

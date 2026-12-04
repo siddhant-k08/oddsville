@@ -2,6 +2,7 @@
 import type { AnswerMode } from "@oddsville/shared";
 import { emit, type Context } from "./context";
 import { addMarket, type NewMarket } from "./markets";
+import { addNewcomer, type NewcomerInput } from "./newcomer";
 import { createRng } from "./rng";
 import { findResident, type World } from "./state";
 
@@ -19,6 +20,9 @@ export const recordPaidAnswer = (world: World, answer: { residentId: string; que
   });
 
 export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
+
+/** A visitor's newcomer moves in. */
+export const moveIn = (world: World, newcomer: NewcomerInput) => apply(world, (ctx) => addNewcomer(ctx, newcomer));
 
 export type Reveal = {
   questionId: string;

@@ -124,6 +124,27 @@ describe("town", () => {
     expect(plain).toMatchObject({ ok: true, market: { openingProbability: 0.5, headline: expect.stringMatching(/^A visitor asks/) } });
   });
 
+  it("moves a visitor's newcomer in, one per visitor, and lets them think soon", async () => {
+    const by = { name: "Sid", address: `0x${"a".repeat(40)}` };
+    const fake = fakeBrain(({ system }) =>
+      system.includes("characters for Oddsville") ? '{"traits":["warm"],"goals":["Win a bet"],"secret":"Owes money."}' : '{"actions":[]}',
+    );
+    const town = await open(fake);
+    const request = { name: "ada", job: "barista", personality: "Quiet and watchful", look: "character-male-a" } as const;
+    expect(await town.moveIn({ ...request, name: "x1" }, by)).toMatchObject({ ok: false, reason: expect.stringMatching(/letters/) });
+    expect(await town.moveIn(request, by)).toEqual({ ok: true, residentId: "ada", written: true });
+    expect(town.view().residents.at(-1)).toMatchObject({ id: "ada", name: "Ada", job: "Barista", look: "character-male-a", by: "Sid" });
+    expect(JSON.stringify(town.view())).not.toContain("Owes money");
+    expect((await readEvents(scratch.db)).map((s) => s.event)).toContainEqual(expect.objectContaining({ type: "resident_arrived", residentId: "ada", by: "Sid" }));
+    expect(await town.moveIn({ ...request, name: "Bo" }, by)).toMatchObject({ ok: false, reason: expect.stringMatching(/already brought Ada/) });
+
+    // The newcomer sleeps until 08:00 like everyone, thinks in the first turn after, and survives a restart.
+    await steps(town, TO_SEVEN + 7);
+    expect(fake.provider.requests.some((r) => r.prompt.includes("## ada: Ada, Barista"))).toBe(true);
+    const again = await open(fake);
+    expect(again.view().residents.map((r) => r.id)).toContain("ada");
+  });
+
   it("shows nothing private", async () => {
     const view = JSON.stringify((await open()).view());
     for (const secret of ["miller", "secrets", "goals", "routine"]) expect(view).not.toContain(secret);

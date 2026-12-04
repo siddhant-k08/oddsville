@@ -5,6 +5,7 @@ export * from "./external";
 export * from "./map";
 export { conditionKey, MAX_OPEN_MARKETS, MAX_VISITOR_MARKETS, openOf, type NewMarket } from "./markets";
 export * from "./suggest";
+export * from "./newcomer";
 export { resolveCondition } from "./resolver";
 export * from "./rng";
 export * from "./scenario";

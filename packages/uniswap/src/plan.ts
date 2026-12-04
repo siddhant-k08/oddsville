@@ -26,8 +26,10 @@ export const ready = (pool: Pool | undefined): pool is Pool & { key: NonNullable
   Boolean(pool?.key && pool.poolId && pool.initialized && pool.liquidity);
 
 /** Which pools to open or finish setting up, and which to close because their market stopped trading. */
-export function plan(markets: Market[], pools: Pools) {
-  const open = markets.filter((m) => m.status === "open" && !(ready(pools[m.id]) && pools[m.id]?.funded.length));
+export function plan(markets: Market[], pools: Pools, residents: string[] = []) {
+  // A pool is done once it trades and every resident, newcomers too, holds shares in it.
+  const funded = (id: string) => residents.every((r) => pools[id]?.funded.includes(r)) && (pools[id]?.funded.length ?? 0) > 0;
+  const open = markets.filter((m) => m.status === "open" && !(ready(pools[m.id]) && funded(m.id)));
   const close = markets.filter((m) => m.status !== "open" && ready(pools[m.id]) && !pools[m.id]?.closedTx);
   return { open, close };
 }

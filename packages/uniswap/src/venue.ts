@@ -80,6 +80,8 @@ export async function createVenue(options: Options) {
   const townWallet = walletOf(town);
   const residentAccount = (residentId: string) => privateKeyToAccount(agentKey(options.seed, residentId));
   let pools = Pools.parse((await options.load()) ?? {});
+  /** Who trades from a town-funded wallet: the founding residents, then any newcomer. */
+  const residents = new Set(options.residents);
   const prices: Record<string, number> = {};
 
   // One job at a time per wallet keeps each wallet's nonces in order; different wallets run side by side.
@@ -184,8 +186,9 @@ export async function createVenue(options: Options) {
       );
       pool = await update(market.id, { liquidity: true });
     }
-    for (const residentId of options.residents.filter((id) => !pool?.funded.includes(id))) {
+    for (const residentId of [...residents].filter((id) => !pool?.funded.includes(id))) {
       const account = residentAccount(residentId);
+      await topUpGas(account.address);
       await mint(yes, account.address, RESIDENT_YES, market.id);
       await topUpDollars(account.address, LOW_DOLLARS, RESIDENT_DOLLARS, "odd");
       await approveOnce(account, yes, SEPOLIA_V4.swapRouter);
@@ -246,7 +249,7 @@ export async function createVenue(options: Options) {
     /** Opens pools for new markets and closes those whose closing event Hedera has confirmed. */
     sync: (markets: Market[], closingRef: (marketId: string) => Promise<string | undefined>) =>
       once(async () => {
-        const { open, close } = plan(markets, pools);
+        const { open, close } = plan(markets, pools, [...residents]);
         for (const market of open) {
           try {
             await openPool(market);
@@ -261,10 +264,14 @@ export async function createVenue(options: Options) {
       }),
     /** A resident's bet: YES spends dollars on shares, NO sells shares for dollars. */
     trade: (trade: { residentId: string; marketId: string; side: Side; amount: number }) =>
-      options.residents.includes(trade.residentId) ? tradeAs(residentAccount(trade.residentId), trade) : Promise.resolve(undefined),
+      residents.has(trade.residentId) ? tradeAs(residentAccount(trade.residentId), trade) : Promise.resolve(undefined),
     /** A visitor's bet from their guest wallet. */
     tradeAsGuest: (token: string, trade: { marketId: string; side: Side; amount: number }) => tradeAs(guestAccount(token), trade),
     guestAddress: (token: string) => guestAccount(token).address,
+    /** A newcomer trades like a resident; the next sync gives them shares, dollars and gas. */
+    addResident: (residentId: string) => {
+      residents.add(residentId);
+    },
     /** The guest wallet's key, for a visitor who wants to take it to a wallet app. */
     guestKey: (token: string) => keccak256(encodePacked(["bytes32", "string"], [options.seed, `guest:${token}`])),
     residentAddress: (residentId: string) => residentAccount(residentId).address,

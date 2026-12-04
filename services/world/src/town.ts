@@ -12,6 +12,7 @@ import {
   remember,
   townTurn,
   Usage,
+  writeCharacter,
   writeMarket,
   type Budget,
   type Llm,
@@ -36,6 +37,8 @@ import {
   recordVisitorTrade,
   relationshipOf,
   suggestionTemplate,
+  moveIn as arrive,
+  moveInRefusal,
   tick,
   World,
   type Decisions,
@@ -48,7 +51,7 @@ import {
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
 import type { TownFacts } from "@oddsville/ens";
-import type { Market, SuggestedBy, Suggestion, WorldEvent } from "@oddsville/shared";
+import { checkNewcomerName, checkPersonality, JOBS, type Market, type MoveIn, type SuggestedBy, type Suggestion, type WorldEvent } from "@oddsville/shared";
 import { z } from "zod";
 import { publicView } from "./view";
 
@@ -224,6 +227,33 @@ export async function openTown(options: Options) {
     });
   }
 
+  /** A visitor's newcomer: code checks the choices, a model writes the character, and they move in. */
+  async function moveIn(request: MoveIn, by: { name: string; address: string }): Promise<{ ok: true; residentId: string; written: boolean } | { ok: false; reason: string }> {
+    const named = checkNewcomerName(request.name);
+    if (!named.ok) return named;
+    const personality = checkPersonality(request.personality);
+    if (!personality.ok) return personality;
+    const { id, name } = named.value;
+    const mine = world.residents.find((r) => r.newcomer?.address === by.address);
+    if (mine) return { ok: false, reason: `You already brought ${mine.persona.name} to Oddsville.` };
+    const early = moveInRefusal(world, id, name);
+    if (early) return { ok: false, reason: early };
+    const job = JOBS.find((j) => j.id === request.job)?.label ?? request.job;
+    const neighbours = world.residents.map((r) => r.persona.name);
+    const { written, ...character } = await writeCharacter(llm, { name, job, personality: personality.value, neighbours });
+    return exclusive(async () => {
+      // Someone else may have taken the name or the last room while the character was written.
+      const late = moveInRefusal(world, id, name);
+      if (late) return { ok: false as const, reason: late };
+      const result = arrive(world, { id, name, job: request.job, character, look: request.look, by: by.name, address: by.address });
+      const withMind = { minds: { ...minds.minds, [id]: { memory: [], urgent: false } } };
+      await commit(result.world, observe(withMind, result.world, result.events), result.events);
+      log(`${by.name} moved ${name} in, a ${job.toLowerCase()}${written ? "" : " (plain character, no model)"}`);
+      onNews?.(result.events);
+      return { ok: true as const, residentId: id, written };
+    });
+  }
+
   async function step() {
     const decisions = pending;
     pending = {};
@@ -257,6 +287,7 @@ export async function openTown(options: Options) {
   return {
     step: () => exclusive(step),
     suggest,
+    moveIn,
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>

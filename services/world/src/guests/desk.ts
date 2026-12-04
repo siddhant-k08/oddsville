@@ -10,7 +10,7 @@ import {
   touchClaim,
   type Db,
 } from "@oddsville/db";
-import { checkName, guestName, type Market, type Side, type Suggestion } from "@oddsville/shared";
+import { checkName, guestName, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
 import { etherscanTx, GUEST_DOLLARS, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
 import type { Town } from "../town";
 import { createRateLimit } from "../ask/limit";
@@ -39,7 +39,7 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 type Options = {
   db: Db;
   venue: Venue;
-  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest">;
+  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn">;
   log: (message: string) => void;
   now?: () => number;
 };
@@ -51,6 +51,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
   const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
   const suggestions = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   const suggesting = new Set<string>();
+  const arrivals = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   let board: { at: number; rows: Standing[] } | undefined;
 
   async function guestOf(token: string) {
@@ -194,6 +195,23 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
         const result = await town.suggest(suggestion, { name: guest.name, address: guest.address, at: new Date(now()).toISOString() });
         if (!result.ok) throw new Refusal(409, result.reason);
         return { market: result.market };
+      } finally {
+        suggesting.delete(guest.address);
+      }
+    },
+
+    /** A visitor's own resident: one each, checked by code, written up by a model, funded like the rest. */
+    async moveIn(token: string, request: MoveIn) {
+      const guest = await guestOf(token);
+      if (suggesting.has(guest.address)) throw new Refusal(429, "Your last request is still being handled.");
+      if (!arrivals("all")) throw new Refusal(429, "Enough people moved in this hour. Try again later.");
+      suggesting.add(guest.address);
+      try {
+        const result = await town.moveIn(request, { name: guest.name, address: guest.address });
+        if (!result.ok) throw new Refusal(409, result.reason);
+        venue.addResident(result.residentId);
+        board = undefined;
+        return { residentId: result.residentId };
       } finally {
         suggesting.delete(guest.address);
       }
