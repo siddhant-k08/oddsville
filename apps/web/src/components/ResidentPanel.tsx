@@ -189,6 +189,11 @@ function AskBox({ resident, price, onAsked }: { resident: PublicResident; price:
         {resident.name} can tell the truth, lie or refuse. A fingerprint of the answer goes on Hedera before you read it, so a lie can be
         proven later.{price ? " The town's demo wallet pays." : " Paid questions are closed on this town."}
       </p>
+      <p className="ask-own">
+        <a href="https://github.com/siddhant-k08/oddsville/blob/main/PAY.md" target="_blank" rel="noreferrer">
+          Pay from your own Hedera wallet
+        </a>
+      </p>
       <button type="submit" className="ask-button" disabled={busy || !price}>
         {busy ? "Waiting for Hedera" : price ? `Ask ${resident.name} for ${price}` : "Asking is closed"}
       </button>

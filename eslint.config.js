@@ -6,6 +6,10 @@ export default tseslint.config(
   js.configs.recommended,
   tseslint.configs.strict,
   {
+    files: ["examples/**/*.mjs"],
+    languageOptions: { globals: { console: "readonly", process: "readonly", fetch: "readonly", AbortSignal: "readonly" } },
+  },
+  {
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
     },

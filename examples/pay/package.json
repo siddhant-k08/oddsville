@@ -1,0 +1,16 @@
+{
+  "name": "oddsville-pay",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check": "node --env-file-if-exists=.env pay.mjs --check",
+    "ask": "node --env-file-if-exists=.env pay.mjs"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@x402/core": "2.33.0",
+    "@x402/fetch": "2.33.0",
+    "@x402/hedera": "2.33.0"
+  }
+}

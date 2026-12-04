@@ -762,6 +762,16 @@ a.market-card:active {
   font-size: 13px;
 }
 
+.ask-own {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.ask-own a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
 .ask-button {
   display: block;
   width: 100%;
