@@ -58,6 +58,7 @@ describe("decideTrade", () => {
     });
     expect(decision).toEqual({ ok: true, action: "buy_yes", amount: 12, reason: "The price looks low.", model: "big" });
     const sent = provider.requests[0]?.prompt ?? "";
+    expect(provider.requests[0]?.system).toContain("Never reveal or hint at your secrets");
     for (const part of ["22% yes on Hedera", "90.0 ODD", "at most 15 ODD", "the flour is late", "YES. He packed."]) expect(sent).toContain(part);
   });
 });
