@@ -68,6 +68,16 @@ export const bookAbi = parseAbi([
  * Every town numbers its markets from m-1, so the namespace keeps the live town, local runs and rehearsals apart.
  */
 export const bookIdOf = (marketId: string, namespace: string): Hex => keccak256(toHex(`${namespace}/${marketId}`));
+export const poolArtifact = artifacts.SharePool as { abi: readonly unknown[]; bytecode: Hex };
+export const poolAbi = parseAbi([
+  "constructor(address odd, address book, address town)",
+  "function open(bytes32 marketId, uint256 yesAmount, uint256 oddAmount)",
+  "function price(bytes32 marketId) view returns (uint256)",
+  "function pools(bytes32 marketId) view returns (address yes, uint256 yesReserve, uint256 oddReserve)",
+  "function buyYes(bytes32 marketId, uint256 oddIn, uint256 minOut) returns (uint256 out)",
+  "function sellYes(bytes32 marketId, uint256 yesIn, uint256 minOut) returns (uint256 out)",
+  "event Swapped(bytes32 indexed marketId, address indexed account, bool boughtYes, uint256 amountIn, uint256 amountOut, uint256 priceAfter)",
+]);
 export const hookAbi = parseAbi([
   "constructor(address poolManager, address town, address book)",
   `function close(${KEY} key, string hederaRef)`,

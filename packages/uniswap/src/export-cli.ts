@@ -10,6 +10,7 @@ const artifacts = {
   TownToken: pick("TownToken.sol", "TownToken"),
   OddsvilleHook: pick("OddsvilleHook.sol", "OddsvilleHook"),
   MarketBook: pick("MarketBook.sol", "MarketBook"),
+  SharePool: pick("SharePool.sol", "SharePool"),
 };
 writeFileSync(new URL("./artifacts.json", import.meta.url), `${JSON.stringify(artifacts, null, 1)}\n`);
 console.log("wrote packages/uniswap/src/artifacts.json");
