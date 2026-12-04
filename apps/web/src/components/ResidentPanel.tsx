@@ -6,6 +6,7 @@ import type { EnsResident } from "../lib/useTown";
 import { api } from "../lib/guest";
 import { portraitOf } from "../town/world";
 import { ProofChip } from "./HederaLog";
+import { TipBox } from "./TipBox";
 
 export type Asked = { question: string; reply: DemoAskReply };
 
@@ -24,8 +25,14 @@ type Props = {
   onClose: () => void;
   /** The visitor's guest token, when this newcomer is theirs to whisper to. */
   whisperToken: string | null;
-  /** The resident's own Hedera account, when they have one. */
+  /** The resident's own Hedera account, when they have one. Only they sell tips. */
   hederaAccount: string | null;
+  /** The visitor's guest wallet: a wrong tip is refunded to it. */
+  guestToken: string | null;
+  funded: boolean;
+  onPlay: () => void;
+  /** The market the tip box starts on, when the visitor came from its sheet. */
+  tipMarket?: string | null;
 };
 
 const PROMPTS: Record<string, string> = {
@@ -38,7 +45,7 @@ const PROMPTS: Record<string, string> = {
 };
 
 export function ResidentPanel(props: Props) {
-  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken, hederaAccount } = props;
+  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken, hederaAccount, guestToken, funded, onPlay, tipMarket } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
   // A newcomer's ENS name takes a few minutes after they move in.
@@ -134,8 +141,25 @@ export function ResidentPanel(props: Props) {
       </section>
 
       {whisperToken && <WhisperBox key={resident.id} name={resident.name} token={whisperToken} />}
-      <AskBox resident={resident} price={price} onAsked={onAsked} />
-      {asked && <AnswerCard asked={asked} />}
+      {hederaAccount ? (
+        <TipBox
+          key={resident.id}
+          resident={resident}
+          markets={markets}
+          prices={prices}
+          price={price}
+          token={guestToken}
+          funded={funded}
+          record={record("tips")}
+          onPlay={onPlay}
+          start={tipMarket ?? null}
+        />
+      ) : (
+        <>
+          <AskBox resident={resident} price={price} onAsked={onAsked} />
+          {asked && <AnswerCard asked={asked} />}
+        </>
+      )}
     </aside>
   );
 }

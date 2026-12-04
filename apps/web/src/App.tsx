@@ -56,6 +56,8 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const world = useRef<TownWorld | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The market a tip was asked for from its sheet, so the resident's tip box starts on it. */
+  const [tipMarket, setTipMarket] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | { kind: "move-in" } | null>(null);
   const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
@@ -73,6 +75,7 @@ export function App() {
     if (!canvas.current || !overlay.current) return;
     const pick = (id: string) => {
       setSheet(null);
+      setTipMarket(null);
       setSelected(id);
     };
     const created = new TownWorld(canvas.current, overlay.current, { onSelect: pick, reducedMotion });
@@ -200,6 +203,12 @@ export function App() {
               onBet={(result) => guest.setMe(result.me)}
               onPlay={openWallet}
               onClose={closeSheet}
+              tipsters={view.residents.filter((r) => town.about?.accounts?.[r.id]).map((r) => ({ id: r.id, name: r.name }))}
+              onTip={(residentId) => {
+                setTipMarket(sheetMarket.id);
+                setSheet(null);
+                setSelected(residentId);
+              }}
             />
           ) : null}
         </div>
@@ -216,6 +225,10 @@ export function App() {
             ens={ens.get(resident.id)}
             ensParent={town.about?.ens?.parent ?? null}
             hederaAccount={town.about?.accounts?.[resident.id] ?? null}
+            guestToken={guest.token}
+            funded={Boolean(guest.me?.funded)}
+            onPlay={openWallet}
+            tipMarket={tipMarket}
             price={price}
             asked={answers[resident.id]}
             onAsked={(asked) => setAnswers((all) => ({ ...all, [resident.id]: asked }))}

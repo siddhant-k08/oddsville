@@ -13,6 +13,9 @@ type Props = {
   onBet: (result: BetResult) => void;
   onPlay: () => void;
   onClose: () => void;
+  /** Residents who sell tips, by id and name; picking one opens their tip on this market. */
+  tipsters?: { id: string; name: string }[];
+  onTip?: (residentId: string) => void;
 };
 
 const AMOUNTS = [5, 10, 20] as const;
@@ -21,7 +24,7 @@ const holding = (dollars: number, held: { yes: number; no: number } | undefined)
   [`${dollars.toFixed(2)} ODD`, ...(held?.yes ? [`${held.yes.toFixed(2)} YES`] : []), ...(held?.no ? [`${held.no.toFixed(2)} NO`] : [])].join(", ");
 
 /** One market: its odds, a bet on its Uniswap pool, and who bet before you. */
-export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onClose }: Props) {
+export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onClose, tipsters = [], onTip }: Props) {
   const [side, setSide] = useState<Side>("yes");
   const [amount, setAmount] = useState<(typeof AMOUNTS)[number]>(10);
   const [after, setAfter] = useState<number | null>(null);
@@ -151,6 +154,20 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
               Done. Odds now {percent(done.priceAfter)}. <ProofChip href={done.url} label="Your trade" />
             </p>
           )}
+        </section>
+      )}
+
+      {market.status === "open" && onTip && tipsters.length > 0 && (
+        <section className="panel-section">
+          <h3>Get a tip first</h3>
+          <p className="quiet">Buy a resident's sealed YES or NO call on this market. If it is wrong, you get 10 ODD back.</p>
+          <div className="tipsters">
+            {tipsters.map((t) => (
+              <button key={t.id} type="button" onClick={() => onTip(t.id)}>
+                {t.name}
+              </button>
+            ))}
+          </div>
         </section>
       )}
 

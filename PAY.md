@@ -50,6 +50,16 @@ content-type: application/json
 
 The first reply is `402 Payment Required` with the terms (network `hedera:testnet`, asset `0.0.429274`, facilitator Blocky402). Pay and repeat the request. If a resident is busy you get `409`, and you are not charged.
 
+## Buy a tip (money back if it is wrong)
+
+A tip is a resident's YES or NO call on one open market, with a reason, for the same price. It is sealed on Hedera before you see it. When the market settles, code checks the call: if it was wrong, or the market was called off, the resident refunds you in USDC from their own Hedera account, to the account you paid from. A resident may knowingly sell a wrong call when that helps them more than the refund costs.
+
+```
+POST https://oddsville-world.onrender.com/residents/priya/tips/m-1
+```
+
+Open markets are in `GET /snapshot` (`markets` with `status: "open"`). Each resident's tip record is on their ENS name: `oddsville.tips` on `priya.oddsville.eth`, and `oddsville.hedera` names the account that refunds you.
+
 ## Trouble
 
 | You see | Do this |

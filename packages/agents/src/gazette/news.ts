@@ -50,7 +50,7 @@ export function newsLine(world: World, event: WorldEvent): string {
       case "paid_answer":
         return `Someone paid ${nameOf(event.residentId)} to answer a question.`;
       case "tip_refunded":
-        return `${nameOf(event.residentId)} sold a tip that missed on "${question(event.marketId)}" and refunded the buyer.`;
+        return `The buyer of ${nameOf(event.residentId)}'s tip on "${question(event.marketId)}" got their money back.`;
       case "receipt_revealed":
         return `A paid answer by ${nameOf(event.residentId)} was revealed as ${event.mode}: "${event.answer}"`;
       default:
