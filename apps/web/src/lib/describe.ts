@@ -37,6 +37,8 @@ export function describeEvent(event: WorldEvent, names: Names): string {
       return `${event.name} the ${event.job.toLowerCase()} moved in, brought by ${event.by}`;
     case "resident_left":
       return `${event.name} left town for the city`;
+    case "season_started":
+      return `Season ${event.season} began: the town starts again at Day 1`;
     case "resident_set_off":
       return `${who(event.residentId)} set off for the city for good`;
     case "delivery_missed":
@@ -74,6 +76,7 @@ export function describeEvent(event: WorldEvent, names: Names): string {
 
 /** Which event speaks for a whole message: news first, routine last. */
 const WEIGHT: Record<WorldEvent["type"], number> = {
+  season_started: 0,
   receipt_revealed: 0,
   resident_arrived: 1,
   resident_left: 1,

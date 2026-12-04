@@ -99,6 +99,7 @@ function notices(world: World, event: WorldEvent): Notice[] {
     case "resident_moved":
     case "resident_worked":
     case "market_closed":
+    case "season_started":
       return [];
   }
 }

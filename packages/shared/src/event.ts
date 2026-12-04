@@ -19,6 +19,8 @@ function event<T extends string, S extends z.ZodRawShape>(type: T, shape: S) {
 }
 
 export const WorldEvent = z.discriminatedUnion("type", [
+  // The first message of a town started from scratch. A season restarts the town at Day 1 with new contracts.
+  event("season_started", { season: z.number().int().min(1), scenario: z.string().min(1) }),
   // A visitor's newcomer moved in. Their name, job and look are public; their persona is not.
   event("resident_arrived", {
     residentId: ResidentId,

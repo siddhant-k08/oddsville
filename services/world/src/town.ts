@@ -39,6 +39,7 @@ import {
   recordTrade,
   recordVisitorTrade,
   relationshipOf,
+  startSeason,
   suggestionTemplate,
   moveIn as arrive,
   moveInRefusal,
@@ -88,14 +89,14 @@ type Options = {
   log?: (message: string) => void;
 };
 
-async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Saved>> {
+async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Saved> & { fresh?: boolean }> {
   const stored = await loadState(db, KEY);
   if (stored !== undefined) return Saved.parse(stored);
   if (await hasEvents(db)) {
     throw new Error("this database already holds a town's events but no saved town; use a fresh database");
   }
   const world = createWorld(config);
-  return { world, minds: createAgentsState(world), usage: {} };
+  return { world, minds: createAgentsState(world), usage: {}, fresh: true };
 }
 
 /**
@@ -129,6 +130,12 @@ export async function openTown(options: Options) {
     });
     world = next;
     minds = nextMinds;
+  }
+
+  // A town started from scratch says so first, so the HCS topic marks where each season begins.
+  if (saved.fresh) {
+    const started = startSeason(world, config.season, config.scenarioId);
+    await commit(started.world, minds, started.events);
   }
 
   function think(ids: string[]) {

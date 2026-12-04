@@ -1,6 +1,7 @@
 {
   "id": "hero-bakery",
   "seed": "hero-bakery",
+  "season": 2,
   "gazetteId": "wren",
   "brokerId": "juno",
   "businesses": [

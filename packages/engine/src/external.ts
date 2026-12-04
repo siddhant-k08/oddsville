@@ -19,6 +19,10 @@ export const recordPaidAnswer = (world: World, answer: { residentId: string; que
     emit(ctx, { type: "paid_answer", ...answer });
   });
 
+/** Announces a town started from scratch, with its season. */
+export const startSeason = (world: World, season: number, scenario: string) =>
+  apply(world, (ctx) => emit(ctx, { type: "season_started", season, scenario }));
+
 export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
 
 /** Calls off a visitor's market: it closes for good, and its pool with it. */

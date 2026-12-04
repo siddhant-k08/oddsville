@@ -24,6 +24,8 @@ export type ScriptedAnswer = z.infer<typeof ScriptedAnswer>;
 export const Scenario = z.object({
   id: z.string().min(1),
   seed: z.string().min(1),
+  /** Which run of this scenario the town is; announced on HCS when a fresh town starts. */
+  season: z.number().int().min(1).default(1),
   gazetteId: ResidentId,
   brokerId: ResidentId,
   businesses: z.array(BusinessConfig),
@@ -70,6 +72,13 @@ export function heroScenario(seed?: string): { scenario: Scenario; config: World
   const scenario = parseScenario(heroFile, personas);
   return {
     scenario,
-    config: { seed: seed ?? scenario.seed, personas, businesses: scenario.businesses, drivers: scenario.drivers },
+    config: {
+      seed: seed ?? scenario.seed,
+      personas,
+      businesses: scenario.businesses,
+      drivers: scenario.drivers,
+      season: scenario.season,
+      scenarioId: scenario.id,
+    },
   };
 }

@@ -18,6 +18,9 @@ export const WorldConfig = z.object({
   personas: z.array(Persona).min(1),
   businesses: z.array(BusinessConfig),
   drivers: z.array(Driver).default([]),
+  /** Which run of the town this is; a new season starts again at Day 1. */
+  season: z.number().int().min(1).default(1),
+  scenarioId: z.string().min(1).default("custom"),
 });
 export type WorldConfig = z.infer<typeof WorldConfig>;
 

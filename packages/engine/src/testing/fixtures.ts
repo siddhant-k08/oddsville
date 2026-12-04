@@ -33,6 +33,8 @@ export function testConfig(seed = "test"): WorldConfig {
   return {
     seed,
     drivers: [],
+    season: 1,
+    scenarioId: "test",
     personas: [
       person("mara", "west_homes", "bakery", [{ residentId: "dev", status: "partners", note: "bakery" }]),
       person("dev", "west_homes", "bakery", [{ residentId: "mara", status: "partners", note: "bakery" }]),

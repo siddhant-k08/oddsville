@@ -87,14 +87,22 @@ describe("town", () => {
     expect(fake.provider.requests).toHaveLength(1);
   });
 
+  it("announces a fresh town's season first, once", async () => {
+    await open();
+    await open();
+    const all = (await readEvents(scratch.db)).map((s) => s.event);
+    expect(all.filter((e) => e.type === "season_started")).toEqual([expect.objectContaining({ id: "e-1", season: 2, scenario: "hero-bakery" })]);
+  });
+
   it("changes nothing when a tick cannot be saved", async () => {
     const town = await open();
-    await insertEvents(scratch.db, [{ id: "e-1", tick: 0, day: 1, minute: 360, type: "rent_paid", residentId: "mara", amount: 1 }]);
+    // e-1 is the season's opening message; the town's next event would take e-2.
+    await insertEvents(scratch.db, [{ id: "e-2", tick: 0, day: 1, minute: 360, type: "rent_paid", residentId: "mara", amount: 1 }]);
     await steps(town, TO_SEVEN - 1);
     const before = town.view();
     await expect(town.step()).rejects.toThrow();
     expect(town.view()).toEqual(before);
-    await scratch.db.execute(sql`delete from events`);
+    await scratch.db.execute(sql`delete from events where id = 'e-2'`);
     await town.step();
     expect(town.view().clock.minute).toBe(420);
   });
