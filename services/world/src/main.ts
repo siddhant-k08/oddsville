@@ -86,6 +86,7 @@ function paidQuestions(): AskOptions | undefined {
   return {
     ...price,
     accounts,
+    publicUrl: process.env.ENS_PUBLIC_URL || "https://oddsville-world.onrender.com",
     ...(refundUsdc ? { refundUsdc } : {}),
     ...(demo ? { demoPayer: demo.id } : {}),
     // Money moving between the residents' own accounts is the town's, never revenue.

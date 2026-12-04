@@ -4,21 +4,13 @@ import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
 import { noAsset, type HederaMarkets, type Venue } from "@oddsville/uniswap";
-import {
-  assetDecimals,
-  assetName,
-  createDrainer,
-  hashscanTopic,
-  NETWORK,
-  type Balances,
-  type Submit,
-  type TopicIds,
-} from "@oddsville/hedera";
+import { assetDecimals, assetName, createDrainer, hashscanTopic, NETWORK, type Balances, type Submit, type TopicIds, fromBaseUnits } from "@oddsville/hedera";
 import type { About, WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
 import { createRefunder } from "./tips/refunder";
+import { agentFileRoutes } from "./agent-files";
 import { createTrader } from "./defi/trader";
 import { createDesk } from "./ask/desk";
 import { createRateLimit } from "./ask/limit";
@@ -59,6 +51,8 @@ export type AskOptions = {
   payTo: string;
   /** Residents' own Hedera accounts, which their paid questions pay into. */
   accounts?: Record<string, string>;
+  /** The town's public address, for the files agents' identities point to. */
+  publicUrl?: string;
   asset: string;
   amount: string;
   priceLabel: string;
@@ -266,6 +260,10 @@ export async function startService(options: Options) {
     ...(web ? { web } : {}),
     mount: (app: Hono) => {
       if (ask) mountPaid(app, ask);
+      if (ask?.accounts && ask.publicUrl) {
+        const price = `${fromBaseUnits(ask.amount, ask.asset)} ${assetName(ask.asset)}`;
+        app.route("/", agentFileRoutes({ town, parent: ens?.parent ?? "oddsville.eth", base: ask.publicUrl, accounts: ask.accounts, asset: ask.asset, price }));
+      }
       if (ens) mountEns(app, ens);
       if (adminToken) app.route("/", adminRoutes({ token: adminToken, db, town, log }));
       if (defi) {
