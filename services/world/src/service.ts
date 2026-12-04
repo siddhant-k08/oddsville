@@ -1,9 +1,9 @@
 import { adminRoutes } from "./admin";
-import { addGift, addProofLink, closingConsensus, decidingConsensus, findGuest, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addGift, addProofLink, closingConsensus, decidingConsensus, findGuest, hasGifts, recentEvents, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
-import { noAsset, type Venue } from "@oddsville/uniswap";
+import { noAsset, type HederaMarkets, type Venue } from "@oddsville/uniswap";
 import {
   assetDecimals,
   assetName,
@@ -19,6 +19,7 @@ import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
 import { createRefunder } from "./tips/refunder";
+import { createTrader } from "./defi/trader";
 import { createDesk } from "./ask/desk";
 import { createRateLimit } from "./ask/limit";
 import { askRoutes } from "./ask/routes";
@@ -39,6 +40,7 @@ const POOLS_MS = 30_000;
 const TRADE_GAP_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 const REFUND_MS = 60_000;
+const DEFI_MS = 90_000;
 
 /** A resident's shares in one market, in whole tokens. */
 async function holdingOf(venue: Venue, residentId: string, marketId: string) {
@@ -67,7 +69,7 @@ export type AskOptions = {
   /** Sends a missed tip's price back from the resident's own Hedera account. */
   refundUsdc?: (residentId: string, to: string, amount: bigint) => Promise<string>;
   /** Gives the scenario's broker an account and books of their own. */
-  broker?: { accountId: string; submit: Submit; pay: Pay; balances: () => Promise<Balances> };
+  broker?: { accountId: string; submit: Submit; pay: Pay & { tip?: PayTip }; balances: () => Promise<Balances> };
 };
 
 type Options = {
@@ -100,6 +102,8 @@ type Options = {
   /** The secret for the moderation routes. Left out, there are none. */
   adminToken?: string;
   /** Markets as Uniswap v4 pools. Residents trade there and the pool price is the town's odds. */
+  /** The town's markets on Hedera's EVM, which the broker trades. */
+  defi?: { markets: HederaMarkets; contracts: { odd: string; book: string; pool: string }; buyTips: boolean; everyMs?: number };
   uniswap?: { venue: Venue; contracts: { odd: string; hook: string }; everyMs?: number };
   log: (message: string) => void;
 };
@@ -108,7 +112,7 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 
 /** The one always-on process: the tick loop, the HCS queue and the public server. */
 export async function startService(options: Options) {
-  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, adminToken, log } = options;
+  const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, defi, adminToken, log } = options;
   // News that arrives between ticks is pushed out like a tick.
   const publish = (events: WorldEvent[]) => {
     server.broadcast({ type: "tick", view: view(), events });
@@ -264,6 +268,11 @@ export async function startService(options: Options) {
       if (ask) mountPaid(app, ask);
       if (ens) mountEns(app, ens);
       if (adminToken) app.route("/", adminRoutes({ token: adminToken, db, town, log }));
+      if (defi) {
+        app.get("/defi", async (c) =>
+          c.json({ ...defi.contracts, trader: defi.markets.trader, pools: defi.markets.pools(), decisions: (await recentEvents(db, ["defi_decision"], 50)) }),
+        );
+      }
       if (uniswap) {
         app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
         app.route("/", guestRoutes(createGuestDesk({ db, venue: uniswap.venue, town, log }), log));
@@ -304,11 +313,44 @@ export async function startService(options: Options) {
         town,
         demoPayer: ask.demoPayer,
         refundUsdc: ask.refundUsdc,
+        onRefund: async ({ residentId, to, amount, asset, ref }) => {
+          if (!broker || asset === "ODD") return;
+          const entry = { asset, amount, ref, counted: false };
+          if (to === broker.accountId) await broker.record({ kind: "revenue", item: "refund_in", counterparty: residentId, ...entry });
+          else if (residentId === broker.residentId) await broker.record({ kind: "cost", item: "refund_out", counterparty: to, ...entry });
+        },
         ...(uniswap ? { refundOdd: (address: `0x${string}`, amount: bigint) => uniswap.venue.refund(address, amount) } : {}),
         log,
       })
     : undefined;
   const refunds = refunder ? createLoop({ run: refunder.run, delayMs: () => REFUND_MS, onError: (e) => log(`tips: ${describeError(e)}`) }) : undefined;
+
+  // The broker's own trading on Hedera: markets are mirrored there, then it decides, then results are settled.
+  const buyTip = defi?.buyTips ? ask?.broker?.pay.tip : undefined;
+  const desk =
+    defi && broker && ask
+      ? createTrader({
+          db,
+          town,
+          markets: defi.markets,
+          residentId: broker.residentId,
+          sellers: Object.keys(ask.accounts ?? {}),
+          ...(buyTip ? { data: { buyTip, canAfford: broker.canAfford, price: ask.amount, asset: ask.asset } } : {}),
+          book: broker.record,
+          log,
+        })
+      : undefined;
+  const hedera =
+    defi && desk
+      ? createLoop({
+          delayMs: () => defi.everyMs ?? DEFI_MS,
+          run: async () => {
+            await defi.markets.sync(town.view().markets, (market) => decidingConsensus(db, market));
+            await desk.run();
+          },
+          onError: (e) => log(`defi: ${describeError(e)}`),
+        })
+      : undefined;
 
   const trader = broker
     ? createLoop({ run: broker.buyTip, delayMs: () => BROKER_MS, onError: (e) => log(`broker: ${describeError(e)}`) })
@@ -346,7 +388,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), records?.stop(), markets?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), hedera?.stop(), records?.stop(), markets?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

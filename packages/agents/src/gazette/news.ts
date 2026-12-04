@@ -49,6 +49,8 @@ export function newsLine(world: World, event: WorldEvent): string {
         return `A market resolved ${event.outcome}: ${question(event.marketId)}`;
       case "paid_answer":
         return `Someone paid ${nameOf(event.residentId)} to answer a question.`;
+      case "defi_decision":
+        return `${nameOf(event.residentId)} traded on Hedera: ${event.action.replace("_", " ")} on "${question(event.marketId)}".`;
       case "tip_refunded":
         return `The buyer of ${nameOf(event.residentId)}'s tip on "${question(event.marketId)}" got their money back.`;
       case "receipt_revealed":

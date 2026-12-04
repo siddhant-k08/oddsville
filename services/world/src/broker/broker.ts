@@ -156,6 +156,14 @@ export function createBroker(options: Options) {
     quote: currentQuote,
     submit,
     sold,
+    /** Anything else that belongs in the agent's books. */
+    record,
+    /** Whether it holds enough to buy one tip and still prove its own sales. */
+    async canAfford() {
+      cached = undefined;
+      const held = await holdings();
+      return Boolean(held && !quote(held, base).quiet && held.funds >= base);
+    },
     /** Safe to call often: it buys only when a sale has not yet been followed by a tip. */
     async buyTip() {
       if (buying || now() < restUntil) return;

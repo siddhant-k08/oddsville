@@ -45,6 +45,19 @@ export const WorldEvent = z.discriminatedUnion("type", [
   event("relationship_changed", { a: ResidentId, b: ResidentId, status: RelationshipStatus }),
   // Public before resolution: the commitment only. The answer and mode stay private until the reveal.
   event("paid_answer", { questionId: QuestionId, residentId: ResidentId, commitment: Sha256Hex, marketId: MarketId.optional() }),
+  // The broker's decision on a market's Hedera pool, made by a model within limits code enforces.
+  event("defi_decision", {
+    residentId: ResidentId,
+    marketId: MarketId,
+    action: z.enum(["buy_yes", "buy_no", "hold"]),
+    amount: z.number().min(0),
+    reason: z.string().min(1).max(200),
+    price: z.number().min(0).max(1),
+    priceAfter: z.number().min(0).max(1).optional(),
+    tipFrom: ResidentId.optional(),
+    tipQuestionId: QuestionId.optional(),
+    txRef: z.string().min(1).optional(),
+  }),
   // A tip's call was wrong, or its market was called off: the price went back to whoever paid.
   event("tip_refunded", {
     questionId: QuestionId,

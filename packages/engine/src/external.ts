@@ -1,5 +1,5 @@
 /** Things that happen to the town from outside a tick: a paid answer, a new market, a reveal. */
-import type { AnswerMode } from "@oddsville/shared";
+import type { AnswerMode, WorldEvent } from "@oddsville/shared";
 import { emit, type Context } from "./context";
 import { addMarket, type NewMarket } from "./markets";
 import { addNewcomer, type NewcomerInput } from "./newcomer";
@@ -22,6 +22,10 @@ export const recordPaidAnswer = (world: World, answer: { residentId: string; que
 /** Announces a town started from scratch, with its season. */
 export const startSeason = (world: World, season: number, scenario: string) =>
   apply(world, (ctx) => emit(ctx, { type: "season_started", season, scenario }));
+
+/** The broker's trading decision on a market's Hedera pool. */
+export const recordDefiDecision = (world: World, decision: Omit<Extract<WorldEvent, { type: "defi_decision" }>, "id" | "tick" | "day" | "minute" | "type">) =>
+  apply(world, (ctx) => emit(ctx, { type: "defi_decision", ...decision }));
 
 /** A tip's price went back to its buyer. */
 export const recordTipRefund = (

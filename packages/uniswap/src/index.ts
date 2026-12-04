@@ -5,3 +5,5 @@ export * from "./plan";
 export * from "./venue";
 export * from "./board";
 export * from "./space";
+export * from "./hedera-deployment";
+export * from "./hedera-markets";

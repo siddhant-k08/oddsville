@@ -16,6 +16,7 @@
     "db:migrate": "tsx --env-file=.env packages/db/src/migrate-cli.ts",
     "ens:hedera": "tsx --env-file=.env packages/ens/src/hedera-records-cli.ts",
     "hedera:defi-setup": "tsx --env-file=.env packages/uniswap/src/hedera-setup-cli.ts",
+    "hedera:defi-rehearse": "tsx --env-file=.env packages/uniswap/src/hedera-rehearse-cli.ts",
     "hedera:residents": "tsx --env-file=.env services/world/src/residents-cli.ts",
     "db:export-proofs": "tsx --env-file=.env packages/db/src/export-proofs-cli.ts",
     "hcs:topics": "tsx --env-file=.env packages/hedera/src/topics-cli.ts",

@@ -14,13 +14,15 @@ type Options = {
   refundUsdc: (residentId: string, to: string, amount: bigint) => Promise<string>;
   /** Mints ODD to a guest wallet on Sepolia. Returns the transaction hash. */
   refundOdd?: (address: `0x${string}`, amount: bigint) => Promise<string>;
+  /** Told of every refund once the money has moved, for whoever keeps books on it. */
+  onRefund?: (refund: { residentId: string; to: string; amount: string; asset: string; ref: string }) => Promise<void>;
   log: (message: string) => void;
 };
 
 const ACCOUNT = /^0\.0\.\d+$/;
 
 /** Pays back every tip that missed or whose market was called off, once, and puts each refund on Hedera. */
-export function createRefunder({ db, town, demoPayer, refundUsdc, refundOdd, log }: Options) {
+export function createRefunder({ db, town, demoPayer, refundUsdc, refundOdd, onRefund, log }: Options) {
   async function refund(tip: Receipt) {
     if (!tip.marketId) return;
     const fromDemo = tip.payer === demoPayer;
@@ -40,6 +42,7 @@ export function createRefunder({ db, town, demoPayer, refundUsdc, refundOdd, log
     }
     await markRefunded(db, tip.questionId, sent.ref);
     await town.recordTipRefund({ questionId: tip.questionId, residentId: tip.residentId, marketId: tip.marketId, ...sent });
+    await onRefund?.({ residentId: tip.residentId, ...sent }).catch((error: unknown) => log(`tips: could not book the refund ${sent.ref}: ${String(error)}`));
     log(`tips: refunded ${tip.questionId} by ${tip.residentId} to ${sent.to}: ${sent.ref}`);
   }
 

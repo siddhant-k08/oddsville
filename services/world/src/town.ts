@@ -2,6 +2,8 @@ import {
   AgentsState,
   answerQuestion,
   sellTip,
+  decideTrade,
+  type TradeRequest,
   attend,
   createAgentsState,
   dueResidents,
@@ -45,6 +47,7 @@ import {
   relationshipOf,
   startSeason,
   recordTipRefund,
+  recordDefiDecision,
   suggestionTemplate,
   moveIn as arrive,
   moveInRefusal,
@@ -404,6 +407,18 @@ export async function openTown(options: Options) {
         const result = recordPaidAnswer(world, answer);
         const heard = observe(minds, result.world, result.events);
         await commit(result.world, remember(heard, answer.residentId, result.world.clock, note), result.events);
+        return result.events;
+      }),
+    /** Asks the broker what to do on a market's Hedera pool. Changes nothing yet. */
+    considerTrade: async (input: Omit<TradeRequest, "world" | "state" | "news">) => {
+      const news = (await recentEvents(db, NEWSWORTHY, NEWS_ITEMS)).map((event) => newsLine(world, event));
+      return decideTrade(llm, { ...input, world, state: minds, news });
+    },
+    recordDefiDecision: (decision: Parameters<typeof recordDefiDecision>[1]) =>
+      exclusive(async () => {
+        const result = recordDefiDecision(world, decision);
+        await commit(result.world, observe(minds, result.world, result.events), result.events);
+        onNews?.(result.events);
         return result.events;
       }),
     /** A refund for a tip that missed, once the money has moved. */

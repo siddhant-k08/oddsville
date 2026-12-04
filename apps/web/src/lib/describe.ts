@@ -59,6 +59,10 @@ export function describeEvent(event: WorldEvent, names: Names): string {
       return `${who(event.a)} and ${who(event.b)} are now ${event.status}`;
     case "paid_answer":
       return event.marketId ? `Sealed tip from ${who(event.residentId)}` : `Answer receipt for a question to ${who(event.residentId)}`;
+    case "defi_decision":
+      return event.action === "hold"
+        ? `${who(event.residentId)} held on Hedera: ${event.reason}`
+        : `${who(event.residentId)} bought ${event.action === "buy_yes" ? "YES" : "NO"} for ${event.amount} ODD on Hedera: ${event.reason}`;
     case "tip_refunded":
       return `The buyer of ${who(event.residentId)}'s tip got their money back`;
     case "receipt_revealed":
@@ -87,6 +91,7 @@ const WEIGHT: Record<WorldEvent["type"], number> = {
   market_opened: 2,
   paid_answer: 3,
   tip_refunded: 2,
+  defi_decision: 6,
   market_closed: 4,
   business_status_changed: 5,
   relationship_changed: 6,

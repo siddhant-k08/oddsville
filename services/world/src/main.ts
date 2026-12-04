@@ -2,9 +2,9 @@ import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, listGuests, loadState, openDb, saveState } from "@oddsville/db";
 import { agentKey, asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
-import { createVenue, loadDeployment as loadPoolContracts, spaceSeed, walletSpace } from "@oddsville/uniswap";
+import { createHederaMarkets, createVenue, loadDeployment as loadPoolContracts, loadHederaDeployment, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
-import { hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics, sendFromResident } from "@oddsville/hedera";
+import { hashscanTransaction, hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics, sendFromResident } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -166,6 +166,29 @@ async function markets() {
 }
 const uniswap = await markets();
 
+/** The town's markets on Hedera, which the broker trades from its own account. On where the town trades on chain. */
+async function hederaDefi() {
+  const { odd, book, pool } = loadHederaDeployment();
+  const { BROKER_KEY: traderKey, HEDERA_OPERATOR_KEY: townKey } = process.env;
+  if (process.env.UNISWAP_WRITE !== "true" || !ask?.broker || !odd || !book || !pool || !traderKey || !townKey) return undefined;
+  const space = walletSpace(process.env);
+  const markets = await createHederaMarkets({
+    rpcUrl: process.env.HEDERA_RPC_URL || "https://testnet.hashio.io/api",
+    deployment: { odd, book, pool },
+    townKey: `0x${townKey.slice(-64)}`,
+    traderKey: `0x${traderKey.slice(-64)}`,
+    namespace: space ? `local/${space}` : "season-2",
+    load: () => loadState(database.db, "hedera.pools"),
+    save: (state) => saveState(database.db, "hedera.pools", state),
+    onProof: ({ feature, hash }) => addProofLink(database.db, { feature, network: "hedera-testnet", ref: hash, url: hashscanTransaction(hash) }),
+    log,
+  });
+  log(`defi: ${ask.scenario.brokerId} trades on Hedera from ${markets.trader}`);
+  // The broker's account is shared by every run, so only the deployed town spends its money on tips unless asked.
+  return { markets, contracts: { odd, book, pool }, buyTips: space === undefined || process.env.DEFI_BUY_TIPS === "true" };
+}
+const defi = await hederaDefi();
+
 const adminToken = process.env.ADMIN_TOKEN?.trim() || undefined;
 if (adminToken && adminToken.length < MIN_TOKEN) log(`admin is off: ADMIN_TOKEN needs at least ${MIN_TOKEN} characters`);
 const admin = adminToken && adminToken.length >= MIN_TOKEN ? adminToken : undefined;
@@ -187,6 +210,7 @@ const service = await startService({
   ...(ens ? { ens } : {}),
   ...(web ? { web } : {}),
   ...(uniswap ? { uniswap } : {}),
+  ...(defi ? { defi } : {}),
   ...(admin ? { adminToken: admin } : {}),
   log,
 });

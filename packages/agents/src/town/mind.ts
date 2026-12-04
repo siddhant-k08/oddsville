@@ -101,6 +101,8 @@ function notices(world: World, event: WorldEvent): Notice[] {
     case "market_closed":
     case "season_started":
       return [];
+    case "defi_decision":
+      return [{ id: event.residentId, text: `You ${event.action === "hold" ? "held" : `bought ${event.action === "buy_yes" ? "YES" : "NO"}`} on ${question(event.marketId)}: ${event.reason}` }];
     case "tip_refunded":
       return [{ id: event.residentId, text: "A tip you sold was refunded: it missed, or its market was called off." }];
   }

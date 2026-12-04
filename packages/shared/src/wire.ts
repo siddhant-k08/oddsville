@@ -97,7 +97,7 @@ export type DemoTipReply = z.infer<typeof DemoTipReply>;
 /** One movement in an agent's books, as published and as served. Amounts are in smallest units. */
 export const LedgerEntry = z.object({
   kind: z.enum(["revenue", "cost"]),
-  item: z.enum(["answer_sale", "receipt_fee", "tip"]),
+  item: z.enum(["answer_sale", "receipt_fee", "tip", "trade_gas", "refund_in", "refund_out"]),
   asset: z.string(),
   amount: z.string(),
   counterparty: z.string(),

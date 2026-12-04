@@ -16,3 +16,4 @@ export * from "./town/simulate";
 export * from "./town/triggers";
 export * from "./town/turn";
 export * from "./town/newcomer";
+export * from "./defi/trade";
