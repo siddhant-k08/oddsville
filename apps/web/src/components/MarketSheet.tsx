@@ -149,7 +149,7 @@ export function MarketSheet({ market, price, pool, me, token, onBet, onPlay, onC
       <section className="panel-section">
         <h3>Latest bets</h3>
         {trades.length === 0 ? (
-          <p className="quiet">No bets yet. Be the first.</p>
+          <p className="quiet">{open ? "No bets yet. Be the first." : "No recent bets to show."}</p>
         ) : (
           <ul className="trades">
             {trades.map((t) => (

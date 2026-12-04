@@ -2,11 +2,12 @@ import type { WorldEvent } from "@oddsville/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Board } from "./components/Board";
 import { HederaLog } from "./components/HederaLog";
+import { ArchiveSheet } from "./components/ArchiveSheet";
 import { MarketSheet } from "./components/MarketSheet";
 import { SuggestSheet } from "./components/SuggestSheet";
 import { ResidentPanel, type Asked } from "./components/ResidentPanel";
 import { WalletSheet } from "./components/WalletSheet";
-import { boardMarkets, formatAmount } from "./lib/describe";
+import { archivedMarkets, boardMarkets, formatAmount } from "./lib/describe";
 import { useGuest } from "./lib/guest";
 import { useEns, useTown } from "./lib/useTown";
 import { TownWorld } from "./town/world";
@@ -54,7 +55,7 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const world = useRef<TownWorld | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | null>(null);
   const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
   const phone = useMedia(PHONE);
@@ -128,6 +129,11 @@ export function App() {
     setSelected(null);
     setSheet({ kind: "suggest" });
   };
+  const openArchive = () => {
+    setSelected(null);
+    setSheet({ kind: "archive" });
+  };
+  const archived = useMemo(() => archivedMarkets(view?.markets ?? []), [view?.markets]);
   const sheetMarket = sheet?.kind === "market" ? view?.markets.find((m) => m.id === sheet.id) : undefined;
   const questions = useMemo(() => Object.fromEntries((view?.markets ?? []).map((m) => [m.id, m.question])), [view?.markets]);
 
@@ -144,6 +150,7 @@ export function App() {
           clock={view?.clock ?? null}
           tickMs={view?.tickMs ?? 50_000}
           markets={boardMarkets(view?.markets ?? [])}
+          archived={archived.length}
           prices={view?.prices ?? {}}
           pools={view?.pools ?? {}}
           connection={town.connection}
@@ -151,6 +158,7 @@ export function App() {
           onMarket={openMarket}
           onWallet={openWallet}
           onSuggest={openSuggest}
+          onArchive={openArchive}
         />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
@@ -163,7 +171,9 @@ export function App() {
       <p className="credit">3D models by Kenney (CC0)</p>
       {sheet && view && (sheet.kind !== "market" || sheetMarket) && (
         <div ref={panel} className="panel-wrap">
-          {sheet.kind === "suggest" ? (
+          {sheet.kind === "archive" ? (
+            <ArchiveSheet markets={archived} onMarket={openMarket} onClose={closeSheet} />
+          ) : sheet.kind === "suggest" ? (
             <SuggestSheet view={view} me={guest.me} token={guest.token} onPlay={openWallet} onOpened={openMarket} onClose={closeSheet} />
           ) : sheet.kind === "wallet" ? (
             <WalletSheet me={guest.me} token={guest.token} questions={questions} claim={guest.claim} onMe={guest.setMe} onClose={closeSheet} />

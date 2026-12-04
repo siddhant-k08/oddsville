@@ -6,6 +6,8 @@ type Props = {
   clock: { day: number; minute: number } | null;
   tickMs: number;
   markets: Market[];
+  /** How many markets have settled and moved to the archive. */
+  archived: number;
   prices: Record<string, number>;
   pools: Record<string, { yes: string; poolId: string }>;
   connection: "connecting" | "live" | "offline";
@@ -13,10 +15,10 @@ type Props = {
   onMarket: (marketId: string) => void;
   onWallet: () => void;
   onSuggest: () => void;
+  onArchive: () => void;
 };
 
 function status(market: Market, yes: number): string {
-  if (market.status === "resolved") return `resolved ${market.outcome?.toUpperCase() ?? ""}`;
   if (market.status === "closed") return "closed, awaiting result";
   const moved = Math.round((yes - market.openingProbability) * 100);
   if (moved !== 0) return `${moved > 0 ? "up" : "down"} ${Math.abs(moved)} since open`;
@@ -24,7 +26,7 @@ function status(market: Market, yes: number): string {
 }
 
 function MarketCard({ market, price, onOpen }: { market: Market; price: number | undefined; onOpen: () => void }) {
-  const yes = market.status === "resolved" ? (market.outcome === "yes" ? 1 : 0) : (price ?? market.openingProbability);
+  const yes = price ?? market.openingProbability;
   const tone = yes >= 0.5 ? "up" : "down";
   return (
     <button type="button" className="market-card" data-status={market.status} onClick={onOpen} aria-label={`${market.question} ${percent(yes)} yes. Open to bet.`}>
@@ -42,8 +44,8 @@ function MarketCard({ market, price, onOpen }: { market: Market; price: number |
   );
 }
 
-/** The odds board: the town's name and clock, then every market worth watching. */
-export function Board({ clock, tickMs, markets, prices, connection, me, onMarket, onWallet, onSuggest }: Props) {
+/** The odds board: the town's name and clock, then every market still unsettled. */
+export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive }: Props) {
   const suggest = (
     <button type="button" className="market-card suggest-card" onClick={onSuggest}>
       <span className="suggest-plus" aria-hidden="true">
@@ -51,6 +53,13 @@ export function Board({ clock, tickMs, markets, prices, connection, me, onMarket
       </span>
       <span className="market-question">Suggest a market</span>
       <span className="market-status">Ask the Gazette about anyone in town</span>
+    </button>
+  );
+  const archive = archived > 0 && (
+    <button type="button" className="market-card archive-card" onClick={onArchive}>
+      <span className="archive-count">{archived}</span>
+      <span className="market-question">{archived === 1 ? "Resolved market" : "Resolved markets"}</span>
+      <span className="market-status">Open the archive</span>
     </button>
   );
   return (
@@ -69,11 +78,13 @@ export function Board({ clock, tickMs, markets, prices, connection, me, onMarket
             <MarketCard key={m.id} market={m} price={prices[m.id]} onOpen={() => onMarket(m.id)} />
           ))}
           {suggest}
+          {archive}
         </div>
       ) : (
         <>
           <p className="board-empty">The Gazette opens markets at 08:00, 12:00, 16:00 and 20:00.</p>
           {suggest}
+          {archive}
         </>
       )}
     </header>

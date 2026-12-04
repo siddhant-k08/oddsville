@@ -1,6 +1,7 @@
 import type { Market, WorldEvent } from "@oddsville/shared";
 import { describe, expect, it } from "vitest";
 import {
+  archivedMarkets,
   boardMarkets,
   clockLabel,
   dayLength,
@@ -103,7 +104,12 @@ describe("a resident's panel", () => {
   it("lists the markets about a resident, open ones first", () => {
     const markets = [market("m-1", "resolved"), market("m-2", "open"), market("m-3", "open", ["dev"])];
     expect(marketsAbout(markets, "mara").map((m) => m.id)).toEqual(["m-2", "m-1"]);
-    expect(boardMarkets(markets).map((m) => m.id)).toEqual(["m-3", "m-2", "m-1"]);
+  });
+
+  it("keeps unsettled markets on the board and files resolved ones in the archive, newest first", () => {
+    const markets = [market("m-1", "resolved"), market("m-2", "open"), market("m-3", "resolved"), market("m-4", "closed"), market("m-5", "open")];
+    expect(boardMarkets(markets).map((m) => m.id)).toEqual(["m-5", "m-2", "m-4"]);
+    expect(archivedMarkets(markets).map((m) => m.id)).toEqual(["m-3", "m-1"]);
   });
 });
 
