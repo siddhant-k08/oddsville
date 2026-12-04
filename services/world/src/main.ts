@@ -2,7 +2,7 @@ import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, loadState, openDb, saveState } from "@oddsville/db";
 import { asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
-import { createVenue, loadDeployment as loadPoolContracts } from "@oddsville/uniswap";
+import { createVenue, loadDeployment as loadPoolContracts, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
@@ -130,11 +130,13 @@ async function markets() {
   const { odd, hook } = loadPoolContracts();
   const { SEPOLIA_RPC_URL: rpcUrl, SEPOLIA_DEPLOYER_KEY: key, ENS_AGENT_SEED: seed } = process.env;
   if (process.env.UNISWAP_WRITE !== "true" || !odd || !hook || !rpcUrl || !key || !seed) return undefined;
+  const space = walletSpace(process.env);
+  if (space) log(`uniswap: trading wallets in the "${space}" space, apart from the live town`);
   const venue = await createVenue({
     rpcUrl,
     deployment: { odd, hook },
     townKey: asKey(key),
-    seed: asKey(seed),
+    seed: spaceSeed(asKey(seed), space),
     residents: town.personas.map((p) => p.id),
     load: () => loadState(database.db, "uniswap.pools"),
     save: (pools) => saveState(database.db, "uniswap.pools", pools),
