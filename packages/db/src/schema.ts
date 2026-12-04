@@ -112,3 +112,28 @@ export const ledger = pgTable(
   },
   (table) => [uniqueIndex("ledger_movement_idx").on(table.item, table.ref)],
 );
+
+/** Visitors who play with a town-funded guest wallet. The wallet's key is derived from a token only they hold. */
+export const guests = pgTable("guests", {
+  address: text("address").primaryKey(),
+  name: text("name").notNull(),
+  /** Where the first claim came from, for the per-address limit. */
+  ip: text("ip").notNull(),
+  createdAt: instant("created_at").notNull().defaultNow(),
+  lastClaimAt: instant("last_claim_at").notNull().defaultNow(),
+});
+
+/** Every token the town gave away, so a player's profit is what they hold minus what they were given. */
+export const gifts = pgTable(
+  "gifts",
+  {
+    id: serial("id").primaryKey(),
+    owner: text("owner").notNull(),
+    /** "odd" for the town dollar, else the market id of a YES token. */
+    asset: text("asset").notNull(),
+    /** In the token's smallest units (18 decimals). */
+    amount: text("amount").notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("gifts_owner_idx").on(table.owner)],
+);

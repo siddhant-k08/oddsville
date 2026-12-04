@@ -1,0 +1,54 @@
+import { Side } from "@oddsville/shared";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { visitorOf } from "../ask/demo";
+import { Refusal, type GuestDesk } from "./desk";
+
+const Token = z.string().regex(/^[0-9a-f]{64}$/);
+const Bet = z.object({ marketId: z.string().min(1).max(40), side: Side, amount: z.number() });
+
+const tokenOf = (c: Context) => {
+  const parsed = Token.safeParse(c.req.header("x-guest-token"));
+  if (!parsed.success) throw new Refusal(401, "Send your guest token in the x-guest-token header.");
+  return parsed.data;
+};
+
+/** Guest wallets: `/guest/*`, plus the public leaderboard, quotes and a market's latest trades. */
+export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
+  const app = new Hono();
+  app.onError((error, c) => {
+    if (error instanceof Refusal) return c.json({ error: error.message }, error.status);
+    log(`guests: ${error instanceof Error ? error.message : String(error)}`);
+    return c.json({ error: "Something went wrong on the chain. Try again in a minute." }, 502);
+  });
+  const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+
+  app.post("/guest/claim", async (c) => {
+    const { name } = await body(c);
+    return c.json(await desk.claim(tokenOf(c), typeof name === "string" ? name : undefined, visitorOf(c)));
+  });
+  app.get("/guest/me", async (c) => c.json(await desk.me(tokenOf(c))));
+  app.post("/guest/name", async (c) => {
+    const { name } = await body(c);
+    if (typeof name !== "string") throw new Refusal(400, "Send a name.");
+    return c.json(await desk.rename(tokenOf(c), name));
+  });
+  app.post("/guest/key", async (c) => c.json(await desk.key(tokenOf(c))));
+  app.post("/guest/trade", async (c) => {
+    const bet = Bet.safeParse(await body(c));
+    if (!bet.success) throw new Refusal(400, "Send a marketId, a side (yes or no) and an amount.");
+    return c.json(await desk.trade(tokenOf(c), bet.data));
+  });
+  app.get("/quote", async (c) => {
+    const side = Side.safeParse(c.req.query("side"));
+    const amount = Number(c.req.query("amount"));
+    if (!side.success || !(amount > 0) || amount > 1000) throw new Refusal(400, "Ask with marketId, side and amount.");
+    return c.json(await desk.quote(c.req.query("marketId") ?? "", side.data, amount));
+  });
+  app.get("/leaderboard", async (c) => {
+    const token = Token.safeParse(c.req.header("x-guest-token"));
+    return c.json(await desk.leaderboard(token.success ? token.data : undefined));
+  });
+  app.get("/markets/:id/trades", async (c) => c.json({ trades: await desk.trades(c.req.param("id")) }));
+  return app;
+}

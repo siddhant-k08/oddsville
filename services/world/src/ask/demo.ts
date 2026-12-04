@@ -38,7 +38,7 @@ export function hederaPayer({ accountId, privateKey, baseUrl, asset, maxAmount }
 }
 
 /** Our proxy appends the real address last; anything before it is the visitor's own claim. */
-const visitorOf = (c: Context) => c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
+export const visitorOf = (c: Context) => c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
 
 type Options = {
   has: (residentId: string) => boolean;

@@ -32,6 +32,8 @@ const venue = {
   prices: () => ({ "m-1": 0.64 }),
   pools: () => ({}),
   trade: async () => undefined,
+  residentAddress: (id: string) => `0x${id.padEnd(40, "0").slice(0, 40).replace(/[^0-9a-f]/g, "0")}`,
+  holdings: async () => new Map(),
 } as unknown as Venue;
 
 const submit: Submit = async () => {

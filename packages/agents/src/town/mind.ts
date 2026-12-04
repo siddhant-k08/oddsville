@@ -63,6 +63,12 @@ function notices(world: World, event: WorldEvent): Notice[] {
       return everyone(`A market resolved ${event.outcome}: "${question(event.marketId)}"`);
     case "trade_executed":
       return [{ id: event.residentId, text: `You bought ${event.side} on "${question(event.marketId)}".` }];
+    case "visitor_traded": {
+      const subjects = world.markets.find((m) => m.id === event.marketId)?.subjects ?? [];
+      const odds = Math.round(event.priceAfter * 100);
+      const text = `A visitor, ${event.visitor}, bet ${event.side.toUpperCase()} on "${question(event.marketId)}". It is now ${odds}% yes.`;
+      return subjects.map((id) => ({ id, text }));
+    }
     case "resident_moved":
     case "resident_worked":
     case "market_closed":

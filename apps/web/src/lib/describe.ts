@@ -59,6 +59,8 @@ export function describeEvent(event: WorldEvent, names: Names): string {
       return `A market resolved ${event.outcome.toUpperCase()}`;
     case "trade_executed":
       return `${who(event.residentId)} bought ${event.side.toUpperCase()} on Uniswap, now ${percent(event.priceAfter)}`;
+    case "visitor_traded":
+      return `Visitor ${event.visitor} bet ${event.side.toUpperCase()}, now ${percent(event.priceAfter)}`;
   }
 }
 
@@ -72,6 +74,7 @@ const WEIGHT: Record<WorldEvent["type"], number> = {
   business_status_changed: 5,
   relationship_changed: 6,
   trade_executed: 7,
+  visitor_traded: 7,
   resident_talked: 8,
   resident_moved: 9,
   item_bought: 10,

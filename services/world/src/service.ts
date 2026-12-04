@@ -1,4 +1,4 @@
-import { addProofLink, closingConsensus, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addGift, addProofLink, closingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type RecordStore } from "@oddsville/ens";
@@ -22,6 +22,8 @@ import { createRateLimit } from "./ask/limit";
 import { askRoutes } from "./ask/routes";
 import { createBroker } from "./broker/broker";
 import { createLoop } from "./loop";
+import { createGuestDesk } from "./guests/desk";
+import { guestRoutes } from "./guests/routes";
 import { startServer } from "./server";
 import { openTown, type Brain } from "./town";
 import { groupLog } from "./view";
@@ -125,6 +127,17 @@ export async function startService(options: Options) {
   const stats = { ticks: 0, tickErrors: 0, lastTickAt: startedAt, hcs: { sent: 0, failures: 0 } };
   // The clock slows down when the day's model quota is nearly spent.
   const interval = () => tickMs * town.status().llm.slowdown;
+  // The leaderboard opens with everyone level: whatever residents already hold counts as given.
+  if (venue && !(await hasGifts(db))) {
+    const owners = town.view().residents.map((r) => venue.residentAddress(r.id));
+    const held = await venue.holdings(owners);
+    for (const owner of owners) {
+      for (const [asset, amount] of held.get(owner.toLowerCase()) ?? []) {
+        if (amount > 0n) await addGift(db, { owner, asset, amount });
+      }
+    }
+  }
+
   const poolLinks = () =>
     Object.fromEntries(
       Object.values(venue?.pools() ?? {}).flatMap((p) => (p.poolId && p.liquidity ? [[p.marketId, { yes: p.yes, poolId: p.poolId }]] : [])),
@@ -198,7 +211,10 @@ export async function startService(options: Options) {
     mount: (app: Hono) => {
       if (ask) mountPaid(app, ask);
       if (ens) mountEns(app, ens);
-      if (uniswap) app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
+      if (uniswap) {
+        app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
+        app.route("/", guestRoutes(createGuestDesk({ db, venue: uniswap.venue, town, log }), log));
+      }
     },
   });
 

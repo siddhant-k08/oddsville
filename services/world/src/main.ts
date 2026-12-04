@@ -1,5 +1,5 @@
 import { llmFromEnv } from "@oddsville/agents";
-import { addProofLink, loadState, openDb, saveState } from "@oddsville/db";
+import { addGift, addProofLink, loadState, openDb, saveState } from "@oddsville/db";
 import { asKey, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { createVenue, loadDeployment as loadPoolContracts } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
@@ -103,6 +103,7 @@ async function markets() {
     save: (pools) => saveState(database.db, "uniswap.pools", pools),
     log,
     onProof: ({ feature, hash }) => addProofLink(database.db, { feature, network: "sepolia", ref: hash, url: etherscanTx(hash) }),
+    onGift: (gift) => addGift(database.db, gift),
   });
   return { venue, contracts: { odd, hook } };
 }

@@ -37,7 +37,7 @@ export async function startServer({ port, snapshot, health, mount, web }: Option
     cors({
       origin: "*",
       allowMethods: ["GET", "POST"],
-      allowHeaders: ["content-type", "payment-signature", "x-payment"],
+      allowHeaders: ["content-type", "payment-signature", "x-payment", "x-guest-token"],
       // A paying page has to read the price and the receipt of payment.
       exposeHeaders: ["payment-required", "payment-response"],
     }),

@@ -1,7 +1,15 @@
 import type { WorldEvent } from "@oddsville/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  addGift,
   addProofLink,
+  findGuest,
+  giftTotals,
+  guestsFromIp,
+  hasGifts,
+  insertGuest,
+  renameGuest,
+  touchClaim,
   closingConsensus,
   backoffMs,
   acquireLease,
@@ -264,5 +272,31 @@ describe("ledger", () => {
     expect(await insertLedger(scratch.db, { ...entry, kind: "cost", item: "receipt_fee", ref: "tx-2" })).toBe(true);
     expect(await insertLedger(scratch.db, { ...entry, agent: "other", ref: "tx-3" })).toBe(true);
     expect((await readLedger(scratch.db, "juno")).map((e) => e.ref)).toEqual(["tx-1", "tx-2"]);
+  });
+});
+
+describe("guests and gifts", () => {
+  const address = "0xAbCdEf0000000000000000000000000000000001";
+
+  it("keeps one guest per wallet, by lowercase address, and counts them per network address", async () => {
+    await insertGuest(scratch.db, { address, name: "Guest abcd", ip: "1.2.3.4" });
+    await insertGuest(scratch.db, { address, name: "Other", ip: "1.2.3.4" });
+    await renameGuest(scratch.db, address, "Sid");
+    expect(await findGuest(scratch.db, address.toLowerCase())).toMatchObject({ name: "Sid", ip: "1.2.3.4" });
+    expect(await guestsFromIp(scratch.db, "1.2.3.4", new Date(Date.now() - 60_000))).toBe(1);
+    expect(await guestsFromIp(scratch.db, "5.6.7.8", new Date(0))).toBe(0);
+    const later = new Date(Date.now() + 1000);
+    await touchClaim(scratch.db, address, later);
+    expect((await findGuest(scratch.db, address))?.lastClaimAt.getTime()).toBe(later.getTime());
+  });
+
+  it("adds up what each owner was given, per asset", async () => {
+    expect(await hasGifts(scratch.db)).toBe(false);
+    await addGift(scratch.db, { owner: address, asset: "odd", amount: 100n });
+    await addGift(scratch.db, { owner: address.toLowerCase(), asset: "odd", amount: 50n });
+    await addGift(scratch.db, { owner: address, asset: "m-1", amount: 20n });
+    const totals = await giftTotals(scratch.db);
+    expect(totals.get(address.toLowerCase())).toEqual(new Map([["odd", 150n], ["m-1", 20n]]));
+    expect(await hasGifts(scratch.db)).toBe(true);
   });
 });

@@ -63,3 +63,18 @@ export function mineSalt(deployer: Address, initCode: Hex, flags: bigint, start 
   }
   throw new Error("no salt found");
 }
+
+/**
+ * Where a bet leaves the YES price, before it is made: the pool's liquidity is one band, so the price moves as
+ * x*y=k within it. `amount` is dollars for YES, or YES shares sold for NO; the 0.3% fee comes off the input.
+ */
+export function quoteYes(yes: number, side: "yes" | "no", amount: number, liquidity: number, yesIsToken0: boolean): number {
+  const input = amount * (1 - FEE / 1_000_000);
+  const root = Math.sqrt(poolPrice(yes, yesIsToken0));
+  // Paying token1 raises the pool price; paying token0 lowers it.
+  const payingToken1 = (side === "yes") === yesIsToken0;
+  const after = payingToken1 ? root + input / liquidity : 1 / (1 / root + input / liquidity);
+  const price = after * after;
+  const result = yesIsToken0 ? price : 1 / price;
+  return Math.min(BAND[1], Math.max(BAND[0], result));
+}

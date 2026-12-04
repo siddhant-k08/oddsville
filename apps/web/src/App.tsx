@@ -2,8 +2,11 @@ import type { WorldEvent } from "@oddsville/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Board } from "./components/Board";
 import { HederaLog } from "./components/HederaLog";
+import { MarketSheet } from "./components/MarketSheet";
 import { ResidentPanel, type Asked } from "./components/ResidentPanel";
+import { WalletSheet } from "./components/WalletSheet";
 import { boardMarkets, formatAmount } from "./lib/describe";
+import { useGuest } from "./lib/guest";
 import { useEns, useTown } from "./lib/useTown";
 import { TownWorld } from "./town/world";
 
@@ -50,6 +53,8 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const world = useRef<TownWorld | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | null>(null);
+  const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
   const phone = useMedia(PHONE);
   const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
@@ -63,7 +68,11 @@ export function App() {
 
   useEffect(() => {
     if (!canvas.current || !overlay.current) return;
-    const created = new TownWorld(canvas.current, overlay.current, { onSelect: setSelected, reducedMotion });
+    const pick = (id: string) => {
+      setSheet(null);
+      setSelected(id);
+    };
+    const created = new TownWorld(canvas.current, overlay.current, { onSelect: pick, reducedMotion });
     world.current = created;
     // Lets a developer make residents talk from the console while checking the layout.
     if (import.meta.env.DEV) Object.assign(window, { town: created });
@@ -96,7 +105,7 @@ export function App() {
     const observer = new ResizeObserver(measure);
     for (const el of [board.current, panel.current, document.body]) if (el) observer.observe(el);
     return () => observer.disconnect();
-  }, [selected, phone, reducedMotion, view === null]);
+  }, [selected, sheet, phone, reducedMotion, view === null]);
 
   const names = useMemo(() => Object.fromEntries((view?.residents ?? []).map((r) => [r.id, r.name])), [view?.residents]);
   const resident = view?.residents.find((r) => r.id === selected);
@@ -105,9 +114,20 @@ export function App() {
   const amount = selected === town.about?.broker ? brokerAmount : (ask?.amount ?? null);
   const price = ask?.demo && amount ? `${formatAmount(amount, ask.decimals)} ${ask.symbol}` : null;
   const close = useCallback(() => setSelected(null), []);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const openMarket = (id: string) => {
+    setSelected(null);
+    setSheet({ kind: "market", id });
+  };
+  const openWallet = () => {
+    setSelected(null);
+    setSheet({ kind: "wallet" });
+  };
+  const sheetMarket = sheet?.kind === "market" ? view?.markets.find((m) => m.id === sheet.id) : undefined;
+  const questions = useMemo(() => Object.fromEntries((view?.markets ?? []).map((m) => [m.id, m.question])), [view?.markets]);
 
   return (
-    <div className="shell" data-panel={resident ? "open" : "closed"}>
+    <div className="shell" data-panel={resident || sheet ? "open" : "closed"}>
       <canvas ref={canvas} className="town" aria-label="The town of Oddsville in 3D. Residents are listed as buttons." />
       <div ref={overlay} className="overlay" />
       <div ref={board} className="board-wrap">
@@ -118,6 +138,9 @@ export function App() {
           prices={view?.prices ?? {}}
           pools={view?.pools ?? {}}
           connection={town.connection}
+          me={guest.me}
+          onMarket={openMarket}
+          onWallet={openWallet}
         />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
@@ -128,7 +151,26 @@ export function App() {
         </button>
       </div>
       <p className="credit">3D models by Kenney (CC0)</p>
-      {resident && view && (
+      {sheet && view && (sheet.kind === "wallet" || sheetMarket) && (
+        <div ref={panel} className="panel-wrap">
+          {sheet.kind === "wallet" ? (
+            <WalletSheet me={guest.me} token={guest.token} questions={questions} claim={guest.claim} onMe={guest.setMe} onClose={closeSheet} />
+          ) : sheetMarket ? (
+            <MarketSheet
+              key={sheetMarket.id}
+              market={sheetMarket}
+              price={view.prices?.[sheetMarket.id]}
+              pool={view.pools?.[sheetMarket.id]}
+              me={guest.me}
+              token={guest.token}
+              onBet={(result) => guest.setMe(result.me)}
+              onPlay={openWallet}
+              onClose={closeSheet}
+            />
+          ) : null}
+        </div>
+      )}
+      {!sheet && resident && view && (
         <div ref={panel} className="panel-wrap">
           <ResidentPanel
             key={resident.id}

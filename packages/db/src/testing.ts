@@ -36,7 +36,7 @@ export async function createScratchDb() {
     db: handle.db,
     url: url.toString(),
     reset: async () => {
-      await handle.db.execute(sql`truncate events, outbound_queue, proof_links, world_state, receipts, leases, ledger restart identity`);
+      await handle.db.execute(sql`truncate events, outbound_queue, proof_links, world_state, receipts, leases, ledger, guests, gifts restart identity`);
     },
     drop: async () => {
       await handle.close();

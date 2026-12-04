@@ -33,6 +33,7 @@ import {
   recordPaidAnswer,
   recordReveals,
   recordTrade,
+  recordVisitorTrade,
   relationshipOf,
   tick,
   World,
@@ -40,6 +41,7 @@ import {
   type Effect,
   type Scenario,
   type Trade,
+  type VisitorTrade,
   type ScriptedAnswer,
   type WorldConfig,
 } from "@oddsville/engine";
@@ -245,6 +247,14 @@ export async function openTown(options: Options) {
     recordTrade: (trade: Trade) =>
       exclusive(async () => {
         const result = recordTrade(world, trade);
+        await commit(result.world, observe(minds, result.world, result.events), result.events);
+        onNews?.(result.events);
+        return result.events;
+      }),
+    /** A visitor's bet the pool confirmed. The market's subjects hear of it. */
+    recordVisitorTrade: (trade: VisitorTrade) =>
+      exclusive(async () => {
+        const result = recordVisitorTrade(world, trade);
         await commit(result.world, observe(minds, result.world, result.events), result.events);
         onNews?.(result.events);
         return result.events;

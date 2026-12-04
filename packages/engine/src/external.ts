@@ -44,3 +44,12 @@ export const recordTrade = (world: World, trade: Trade) =>
     if (!ctx.world.markets.some((m) => m.id === trade.marketId)) throw new Error(`no market ${trade.marketId}`);
     emit(ctx, { type: "trade_executed", ...trade });
   });
+
+export type VisitorTrade = Omit<Trade, "residentId"> & { visitor: string; address: string };
+
+/** A visitor's bet that went through on the market's pool. */
+export const recordVisitorTrade = (world: World, trade: VisitorTrade) =>
+  apply(world, (ctx) => {
+    if (!ctx.world.markets.some((m) => m.id === trade.marketId)) throw new Error(`no market ${trade.marketId}`);
+    emit(ctx, { type: "visitor_traded", ...trade });
+  });

@@ -4,8 +4,11 @@ import {
   createPublicClient,
   createWalletClient,
   decodeErrorResult,
+  encodePacked,
   http,
+  keccak256,
   maxUint256,
+  parseEther,
   type Account,
   type Address,
   type Hex,
@@ -26,7 +29,7 @@ import {
   tokenAbi,
   townToken,
 } from "./contracts";
-import { bandLimits, bandTicks, FEE, poolPrice, sortPair, sqrtPriceX96, TICK_SPACING, yesFromSqrtPrice } from "./math";
+import { bandLimits, bandTicks, FEE, poolPrice, quoteYes, sortPair, sqrtPriceX96, TICK_SPACING, yesFromSqrtPrice } from "./math";
 import { plan, Pool, Pools, ready, tradeSize } from "./plan";
 
 const UNIT = 10n ** 18n;
@@ -37,9 +40,18 @@ const TOWN_DOLLARS = 1_000_000n * UNIT;
 const RESIDENT_YES = 50n * UNIT;
 const RESIDENT_DOLLARS = 300n * UNIT;
 const LOW_DOLLARS = 100n * UNIT;
+/** What a visitor gets: dollars to bet with, YES shares to bet NO with, and gas. */
+export const GUEST_DOLLARS = 100n * UNIT;
+export const GUEST_YES = 20n * UNIT;
+const GUEST_GAS = parseEther("0.001");
+const LOW_GAS = parseEther("0.0004");
+/** The pool's liquidity in whole tokens, for quotes. */
+const LIQUIDITY_TOKENS = Number(LIQUIDITY / UNIT);
 
 export type Contracts = { odd: Address; hook: Address };
 export type Proof = { feature: "uniswap_pool" | "uniswap_swap" | "uniswap_close"; hash: Hex };
+/** A token the town gave away: "odd" for the dollar, or a market id for its YES shares. */
+export type Gift = { owner: Address; asset: string; amount: bigint };
 
 type Options = {
   rpcUrl: string;
@@ -51,6 +63,7 @@ type Options = {
   save: (pools: Pools) => Promise<void>;
   log: (message: string) => void;
   onProof?: (proof: Proof) => Promise<void> | void;
+  onGift?: (gift: Gift) => Promise<void> | void;
 };
 
 export type TradeResult = { hash: Hex; priceAfter: number; spent: number };
@@ -69,19 +82,32 @@ export async function createVenue(options: Options) {
   let pools = Pools.parse((await options.load()) ?? {});
   const prices: Record<string, number> = {};
 
-  // One chain job at a time keeps the town wallet's nonces in order.
-  let queue: Promise<unknown> = Promise.resolve();
-  const exclusive = <T>(job: () => Promise<T>): Promise<T> => {
-    const run = queue.then(job, job);
-    queue = run.catch(() => undefined);
+  // One job at a time per wallet keeps each wallet's nonces in order; different wallets run side by side.
+  const lanes = new Map<string, Promise<unknown>>();
+  const inLane = <T>(owner: Address, job: () => Promise<T>): Promise<T> => {
+    const key = owner.toLowerCase();
+    const run = (lanes.get(key) ?? Promise.resolve()).then(job, job);
+    lanes.set(key, run.catch(() => undefined));
     return run;
   };
+  // A sync that is still running is joined, never started twice.
+  let syncing: Promise<void> | undefined;
+  const once = (job: () => Promise<void>) => {
+    syncing ??= job().finally(() => {
+      syncing = undefined;
+    });
+    return syncing;
+  };
+  const guestAccount = (token: string) => privateKeyToAccount(keccak256(encodePacked(["bytes32", "string"], [options.seed, `guest:${token}`])));
 
-  async function confirm(pending: Promise<Hex>, label: string): Promise<TransactionReceipt> {
-    const hash = await pending;
-    const receipt = await client.waitForTransactionReceipt({ hash });
-    if (receipt.status !== "success") throw new Error(`${label} reverted: ${hash}`);
-    return receipt;
+  /** Sends one transaction from a wallet and waits for it, behind that wallet's earlier ones. */
+  function confirm(from: Account, send: () => Promise<Hex>, label: string): Promise<TransactionReceipt> {
+    return inLane(from.address, async () => {
+      const hash = await send();
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error(`${label} reverted: ${hash}`);
+      return receipt;
+    });
   }
 
   async function update(marketId: string, change: Partial<Pool>): Promise<Pool> {
@@ -97,21 +123,28 @@ export async function createVenue(options: Options) {
   async function approveOnce(account: Account, token: Address, spender: Address) {
     const allowance = await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [account.address, spender] });
     if (allowance > UNIT * UNIT) return;
-    await confirm(walletOf(account).writeContract({ address: token, abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] }), "approve");
+    await confirm(account, () => walletOf(account).writeContract({ address: token, abi: erc20Abi, functionName: "approve", args: [spender, maxUint256] }), "approve");
   }
 
-  async function mint(token: Address, to: Address, amount: bigint) {
-    await confirm(townWallet.writeContract({ address: token, abi: tokenAbi, functionName: "mint", args: [to, amount] }), "mint");
+  /** Mints tokens; a gift (anything not for the town itself) is reported, so profit can leave it out. */
+  async function mint(token: Address, to: Address, amount: bigint, gift?: string) {
+    await confirm(town, () => townWallet.writeContract({ address: token, abi: tokenAbi, functionName: "mint", args: [to, amount] }), "mint");
+    if (gift) await options.onGift?.({ owner: to, asset: gift, amount });
   }
 
-  async function topUpDollars(owner: Address, floor: bigint, amount: bigint) {
-    if ((await balanceOf(deployment.odd, owner)) < floor) await mint(deployment.odd, owner, amount);
+  async function topUpDollars(owner: Address, floor: bigint, amount: bigint, gift?: string) {
+    if ((await balanceOf(deployment.odd, owner)) < floor) await mint(deployment.odd, owner, amount, gift);
+  }
+
+  async function topUpGas(owner: Address) {
+    if ((await client.getBalance({ address: owner })) >= LOW_GAS) return;
+    await confirm(town, () => townWallet.sendTransaction({ to: owner, value: GUEST_GAS }), "gas");
   }
 
   async function openPool(market: Market) {
     let pool = pools[market.id];
     if (!pool) {
-      const receipt = await confirm(
+      const receipt = await confirm(town, () =>
         townWallet.deployContract({
           abi: tokenAbi,
           bytecode: townToken.bytecode,
@@ -131,7 +164,7 @@ export async function createVenue(options: Options) {
     if (!pool.initialized) {
       await mint(yes, town.address, TOWN_YES);
       const price = sqrtPriceX96(poolPrice(market.openingProbability, yesIsToken0));
-      const receipt = await confirm(
+      const receipt = await confirm(town, () =>
         townWallet.writeContract({ address: SEPOLIA_V4.poolManager, abi: poolManagerAbi, functionName: "initialize", args: [key, price] }),
         "initialize",
       );
@@ -145,7 +178,7 @@ export async function createVenue(options: Options) {
       await approveOnce(town, deployment.odd, SEPOLIA_V4.liquidityRouter);
       const { lower, upper } = bandTicks(yesIsToken0);
       const params = { tickLower: lower, tickUpper: upper, liquidityDelta: LIQUIDITY, salt: `0x${"0".repeat(64)}` as Hex };
-      await confirm(
+      await confirm(town, () =>
         townWallet.writeContract({ address: SEPOLIA_V4.liquidityRouter, abi: liquidityRouterAbi, functionName: "modifyLiquidity", args: [key, params, "0x"] }),
         "add liquidity",
       );
@@ -153,8 +186,8 @@ export async function createVenue(options: Options) {
     }
     for (const residentId of options.residents.filter((id) => !pool?.funded.includes(id))) {
       const account = residentAccount(residentId);
-      await mint(yes, account.address, RESIDENT_YES);
-      await topUpDollars(account.address, LOW_DOLLARS, RESIDENT_DOLLARS);
+      await mint(yes, account.address, RESIDENT_YES, market.id);
+      await topUpDollars(account.address, LOW_DOLLARS, RESIDENT_DOLLARS, "odd");
       await approveOnce(account, yes, SEPOLIA_V4.swapRouter);
       await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
       pool = await update(market.id, { funded: [...(pool?.funded ?? []), residentId] });
@@ -164,7 +197,7 @@ export async function createVenue(options: Options) {
   async function closePool(market: Market, hederaRef: string) {
     const pool = pools[market.id];
     if (!ready(pool)) return;
-    const receipt = await confirm(
+    const receipt = await confirm(town, () =>
       townWallet.writeContract({ address: deployment.hook, abi: hookAbi, functionName: "close", args: [pool.key, hederaRef] }),
       "close",
     );
@@ -177,6 +210,25 @@ export async function createVenue(options: Options) {
     if (!ready(pool)) return undefined;
     const [sqrt] = await client.readContract({ address: SEPOLIA_V4.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [pool.poolId] });
     return sqrt === 0n ? undefined : yesFromSqrtPrice(sqrt, pool.yesIsToken0);
+  }
+
+  function tradeAs(account: Account, trade: { marketId: string; side: Side; amount: number }) {
+    return (async (): Promise<TradeResult | undefined> => {
+      const pool = pools[trade.marketId];
+      if (!ready(pool) || pool.closedTx) return undefined;
+      const payWith = trade.side === "yes" ? deployment.odd : pool.yes;
+      const amount = tradeSize(trade.amount, await balanceOf(payWith, account.address));
+      if (amount === 0n) return undefined;
+      const receipt = await confirm(account, () =>
+        walletOf(account).writeContract({ address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args: swapArgs(pool, payWith, amount) }),
+        "swap",
+      );
+      const priceAfter = await priceOf(pool);
+      if (priceAfter === undefined) throw new Error(`no price for ${trade.marketId}`);
+      prices[trade.marketId] = priceAfter;
+      await options.onProof?.({ feature: "uniswap_swap", hash: receipt.transactionHash });
+      return { hash: receipt.transactionHash, priceAfter, spent: Number(amount / 10n ** 12n) / 1e6 };
+    })();
   }
 
   function swapArgs(pool: Pool & { key: NonNullable<Pool["key"]> }, payWith: Address, amount: bigint) {
@@ -193,7 +245,7 @@ export async function createVenue(options: Options) {
   return {
     /** Opens pools for new markets and closes those whose closing event Hedera has confirmed. */
     sync: (markets: Market[], closingRef: (marketId: string) => Promise<string | undefined>) =>
-      exclusive(async () => {
+      once(async () => {
         const { open, close } = plan(markets, pools);
         for (const market of open) {
           try {
@@ -209,23 +261,53 @@ export async function createVenue(options: Options) {
       }),
     /** A resident's bet: YES spends dollars on shares, NO sells shares for dollars. */
     trade: (trade: { residentId: string; marketId: string; side: Side; amount: number }) =>
-      exclusive(async (): Promise<TradeResult | undefined> => {
-        const pool = pools[trade.marketId];
-        if (!ready(pool) || pool.closedTx || !options.residents.includes(trade.residentId)) return undefined;
-        const account = residentAccount(trade.residentId);
-        const payWith = trade.side === "yes" ? deployment.odd : pool.yes;
-        const amount = tradeSize(trade.amount, await balanceOf(payWith, account.address));
-        if (amount === 0n) return undefined;
-        const receipt = await confirm(
-          walletOf(account).writeContract({ address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args: swapArgs(pool, payWith, amount) }),
-          "swap",
-        );
-        const priceAfter = await priceOf(pool);
-        if (priceAfter === undefined) throw new Error(`no price for ${trade.marketId}`);
-        prices[trade.marketId] = priceAfter;
-        await options.onProof?.({ feature: "uniswap_swap", hash: receipt.transactionHash });
-        return { hash: receipt.transactionHash, priceAfter, spent: Number(amount / 10n ** 12n) / 1e6 };
-      }),
+      options.residents.includes(trade.residentId) ? tradeAs(residentAccount(trade.residentId), trade) : Promise.resolve(undefined),
+    /** A visitor's bet from their guest wallet. */
+    tradeAsGuest: (token: string, trade: { marketId: string; side: Side; amount: number }) => tradeAs(guestAccount(token), trade),
+    guestAddress: (token: string) => guestAccount(token).address,
+    /** The guest wallet's key, for a visitor who wants to take it to a wallet app. */
+    guestKey: (token: string) => keccak256(encodePacked(["bytes32", "string"], [options.seed, `guest:${token}`])),
+    residentAddress: (residentId: string) => residentAccount(residentId).address,
+    /** Gas and dollars for a new or broke guest wallet, and leave to trade dollars. */
+    fundGuest: async (token: string, dollars: bigint) => {
+      {
+        const account = guestAccount(token);
+        await topUpGas(account.address);
+        if (dollars > 0n) await mint(deployment.odd, account.address, dollars, "odd");
+        await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
+      }
+    },
+    /** YES shares for a visitor's first NO bet on a market. */
+    giveYes: async (token: string, marketId: string) => {
+      {
+        const pool = pools[marketId];
+        if (!ready(pool)) throw new Error(`no pool for ${marketId}`);
+        const account = guestAccount(token);
+        await topUpGas(account.address);
+        await mint(pool.yes, account.address, GUEST_YES, marketId);
+        await approveOnce(account, pool.yes, SEPOLIA_V4.swapRouter);
+      }
+    },
+    /** Every owner's dollars and YES shares, read in one call. */
+    async holdings(owners: Address[]): Promise<Map<string, Map<string, bigint>>> {
+      const tokens: [string, Address][] = [["odd", deployment.odd], ...Object.values(pools).map((p): [string, Address] => [p.marketId, p.yes])];
+      const calls = owners.flatMap((owner) =>
+        tokens.map(([, token]) => ({ address: token, abi: erc20Abi, functionName: "balanceOf" as const, args: [owner] as const })),
+      );
+      const results = calls.length > 0 ? await client.multicall({ contracts: calls, allowFailure: false }) : [];
+      const held = new Map<string, Map<string, bigint>>();
+      owners.forEach((owner, i) => {
+        held.set(owner.toLowerCase(), new Map(tokens.map(([asset], j) => [asset, results[i * tokens.length + j] ?? 0n])));
+      });
+      return held;
+    },
+    /** Where a bet would leave the odds, before it is made. */
+    async quote(marketId: string, side: Side, amount: number): Promise<number | undefined> {
+      const pool = pools[marketId];
+      const now = pool ? await priceOf(pool) : undefined;
+      if (!pool || now === undefined) return undefined;
+      return quoteYes(now, side, amount, LIQUIDITY_TOKENS, pool.yesIsToken0);
+    },
     /** Reads every pool's price: the town's odds. */
     async readPrices() {
       for (const pool of Object.values(pools)) {
@@ -241,7 +323,7 @@ export async function createVenue(options: Options) {
      * Returns the transaction and the hook's error, decoded.
      */
     tryClosed: (marketId: string, residentId: string) =>
-      exclusive(async () => {
+      (async () => {
         const pool = pools[marketId];
         if (!ready(pool)) throw new Error(`no pool for ${marketId}`);
         const account = residentAccount(residentId);
@@ -259,7 +341,7 @@ export async function createVenue(options: Options) {
         });
         const receipt = await client.waitForTransactionReceipt({ hash });
         return { hash, status: receipt.status, reason };
-      }),
+      })(),
   };
 }
 export type Venue = Awaited<ReturnType<typeof createVenue>>;

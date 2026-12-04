@@ -1,6 +1,6 @@
 import { encodeAbiParameters, keccak256 } from "viem";
 import { describe, expect, it } from "vitest";
-import { bandLimits, bandTicks, HOOK_FLAGS, mineSalt, poolPrice, sortPair, sqrtPriceX96, tickFor, yesFromSqrtPrice } from "./math";
+import { bandLimits, bandTicks, HOOK_FLAGS, mineSalt, poolPrice, quoteYes, sortPair, sqrtPriceX96, tickFor, yesFromSqrtPrice } from "./math";
 
 describe("prices", () => {
   it("round-trips a probability through the pool's sqrt price, either way round", () => {
@@ -44,5 +44,20 @@ describe("mineSalt", () => {
     expect(BigInt(address) & ((1n << 14n) - 1n)).toBe(flags);
     expect(salt).toMatch(/^0x[0-9a-f]{64}$/);
     expect(keccak256(initCode)).toMatch(/^0x/);
+  });
+});
+
+describe("quoteYes", () => {
+  it("matches the rehearsal on Sepolia: 10 dollars of YES took 70% to 74.2%, then 20 YES sold took it to 68.2%", () => {
+    for (const yesIsToken0 of [true, false]) {
+      const up = quoteYes(0.7, "yes", 10, 400, yesIsToken0);
+      expect(up).toBeCloseTo(0.742, 2);
+      expect(quoteYes(up, "no", 20, 400, yesIsToken0)).toBeCloseTo(0.682, 2);
+    }
+  });
+
+  it("never leaves the band", () => {
+    expect(quoteYes(0.97, "yes", 1e6, 400, true)).toBe(0.98);
+    expect(quoteYes(0.03, "no", 1e6, 400, false)).toBe(0.02);
   });
 });

@@ -47,6 +47,16 @@ export const WorldEvent = z.discriminatedUnion("type", [
     priceAfter: Probability,
     txRef: z.string().min(1).optional(),
   }),
+  // A visitor's bet from a town-funded guest wallet on the market's Uniswap pool.
+  event("visitor_traded", {
+    visitor: z.string().min(1).max(24),
+    address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+    marketId: MarketId,
+    side: Side,
+    amount: z.number().positive(),
+    priceAfter: Probability,
+    txRef: z.string().min(1),
+  }),
 ]);
 export type WorldEvent = z.infer<typeof WorldEvent>;
 export type WorldEventType = WorldEvent["type"];

@@ -83,6 +83,11 @@ describe("the log", () => {
     expect(describeEvent(trade, names)).toBe("Dev bought NO on Uniswap, now 68%");
   });
 
+  it("tells a visitor's bet apart from a resident's", () => {
+    const bet: WorldEvent = { id: "v", ...at, type: "visitor_traded", visitor: "Sid", address: `0x${"ab".repeat(20)}`, marketId: "m-1", side: "yes", amount: 5, priceAfter: 0.74, txRef: "0x1" };
+    expect(describeEvent(bet, names)).toBe("Visitor Sid bet YES, now 74%");
+  });
+
   it("names residents it does not know by their id", () => {
     expect(describeEvent(moved("a", "wren"), names)).toBe("Wren went to West Homes");
   });

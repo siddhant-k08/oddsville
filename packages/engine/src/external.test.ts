@@ -1,6 +1,6 @@
 import { WorldEvent } from "@oddsville/shared";
 import { describe, expect, it } from "vitest";
-import { createWorld, openMarket, recordPaidAnswer, recordTrade } from "./index";
+import { createWorld, openMarket, recordPaidAnswer, recordTrade, recordVisitorTrade } from "./index";
 import { testConfig } from "./testing/fixtures";
 
 const answer = { residentId: "dev", questionId: "q-1", commitment: "a".repeat(64) };
@@ -37,6 +37,15 @@ describe("recordTrade", () => {
     const result = recordTrade(world, { ...trade, marketId });
     expect(result.events).toMatchObject([{ type: "trade_executed", marketId, ...trade }]);
     expect(WorldEvent.safeParse(result.events[0]).success).toBe(true);
+  });
+
+  it("records a visitor's bet, naming the visitor and their wallet", () => {
+    const { world } = openMarket(createWorld(testConfig()), template);
+    const marketId = world.markets[0]?.id ?? "";
+    const visit = { visitor: "Guest 3f2a", address: `0x${"ab".repeat(20)}`, marketId, side: "yes" as const, amount: 5, priceAfter: 0.72, txRef: "0xdef" };
+    const result = recordVisitorTrade(world, visit);
+    expect(WorldEvent.safeParse(result.events[0]).success).toBe(true);
+    expect(() => recordVisitorTrade(world, { ...visit, marketId: "m-9" })).toThrow();
   });
 
   it("refuses unknown residents and markets", () => {

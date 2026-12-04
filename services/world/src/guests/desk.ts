@@ -1,0 +1,213 @@
+import {
+  findGuest,
+  giftsOf,
+  giftTotals,
+  guestsFromIp,
+  insertGuest,
+  listGuests,
+  recentEvents,
+  renameGuest,
+  touchClaim,
+  type Db,
+} from "@oddsville/db";
+import { checkName, guestName, type Market, type Side } from "@oddsville/shared";
+import { etherscanTx, GUEST_DOLLARS, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
+import type { Town } from "../town";
+import { createRateLimit } from "../ask/limit";
+
+const UNIT = 10n ** 18n;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** A guest may claim again once a day, when this low. */
+const RECLAIM_BELOW = 20n * UNIT;
+const WALLETS_PER_IP_PER_DAY = 3;
+export const AMOUNTS = [5, 10, 20] as const;
+const BOARD_MS = 30_000;
+
+/** A request the desk turns down, with what to tell the visitor. */
+export class Refusal extends Error {
+  constructor(
+    readonly status: 400 | 401 | 404 | 409 | 429,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
+
+type Options = {
+  db: Db;
+  venue: Venue;
+  town: Pick<Town, "view" | "recordVisitorTrade">;
+  log: (message: string) => void;
+  now?: () => number;
+};
+
+/** Everything a visitor does with their guest wallet: claim money, bet, see where they stand. */
+export function createGuestDesk({ db, venue, town, log, now = Date.now }: Options) {
+  const perGuest = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: 30_000, now });
+  const townWide = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 120, windowMs: HOUR_MS, now });
+  const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
+  let board: { at: number; rows: Standing[] } | undefined;
+
+  async function guestOf(token: string) {
+    const address = venue.guestAddress(token).toLowerCase();
+    const guest = await findGuest(db, address);
+    if (!guest) throw new Refusal(401, "Get your test money first.");
+    return guest;
+  }
+
+  /** What each asset is worth now: YES at its pool price, or 1 or 0 once resolved. */
+  function values(markets: Market[]): Record<string, number> {
+    const prices = venue.prices();
+    return Object.fromEntries(
+      markets.map((m) => [m.id, m.status === "resolved" ? (m.outcome === "yes" ? 1 : 0) : (prices[m.id] ?? m.openingProbability)]),
+    );
+  }
+
+  async function standingsNow(): Promise<Standing[]> {
+    if (board && now() - board.at < BOARD_MS) return board.rows;
+    const view = town.view();
+    const players: Player[] = [
+      ...view.residents.map((r) => ({ address: venue.residentAddress(r.id), name: r.name, kind: "resident" as const })),
+      ...(await listGuests(db)).map((g) => ({ address: g.address, name: g.name, kind: "visitor" as const })),
+    ];
+    const held = await venue.holdings(players.map((p) => p.address as `0x${string}`));
+    const rows = standings(players, held, await giftTotals(db), values(view.markets));
+    board = { at: now(), rows };
+    return rows;
+  }
+
+  async function me(token: string) {
+    const guest = await guestOf(token);
+    const held = (await venue.holdings([guest.address as `0x${string}`])).get(guest.address) ?? new Map<string, bigint>();
+    const row = (await standingsNow()).find((r) => r.address.toLowerCase() === guest.address);
+    const dollars = held.get("odd") ?? 0n;
+    return {
+      address: guest.address,
+      name: guest.name,
+      /** False while the first funding has not gone through; claiming again finishes it. */
+      funded: (await giftsOf(db, guest.address)).has("odd"),
+      dollars: tokens(dollars),
+      shares: Object.fromEntries([...held].filter(([asset, n]) => asset !== "odd" && n > 0n).map(([asset, n]) => [asset, tokens(n)])),
+      rank: row?.rank ?? null,
+      profit: row?.profit ?? 0,
+      canClaim: dollars < RECLAIM_BELOW && now() - guest.lastClaimAt.getTime() >= DAY_MS,
+    };
+  }
+
+  return {
+    /** A new guest wallet with money and gas, or a daily top-up. */
+    async claim(token: string, rawName: string | undefined, ip: string) {
+      const address = venue.guestAddress(token).toLowerCase();
+      const guest = await findGuest(db, address);
+      if (!guest) {
+        const checked = rawName?.trim() ? checkName(rawName) : { ok: true as const, name: guestName(address) };
+        if (!checked.ok) throw new Refusal(400, checked.reason);
+        if ((await guestsFromIp(db, ip, new Date(now() - DAY_MS))) >= WALLETS_PER_IP_PER_DAY || !claims(ip)) {
+          throw new Refusal(429, "This network has opened enough guest wallets for today.");
+        }
+        await insertGuest(db, { address, name: checked.name, ip });
+        log(`guests: ${checked.name} (${address}) joined`);
+      }
+      // A wallet whose first funding failed is funded now; otherwise once a day, when nearly empty.
+      const given = await giftsOf(db, address);
+      if (given.has("odd")) {
+        const left = (await venue.holdings([address as `0x${string}`])).get(address)?.get("odd") ?? 0n;
+        const last = guest?.lastClaimAt.getTime() ?? 0;
+        if (left >= RECLAIM_BELOW || now() - last < DAY_MS) {
+          throw new Refusal(429, "You can top up once a day, when you have under 20 ODD.");
+        }
+      }
+      await venue.fundGuest(token, GUEST_DOLLARS);
+      await touchClaim(db, address, new Date(now()));
+      board = undefined;
+      return me(token);
+    },
+
+    me,
+
+    async rename(token: string, rawName: string) {
+      const guest = await guestOf(token);
+      const checked = checkName(rawName);
+      if (!checked.ok) throw new Refusal(400, checked.reason);
+      await renameGuest(db, guest.address, checked.name);
+      board = undefined;
+      return me(token);
+    },
+
+    /** The wallet's private key, for a visitor taking it elsewhere. Test funds only. */
+    async key(token: string) {
+      await guestOf(token);
+      return { address: venue.guestAddress(token), privateKey: venue.guestKey(token) };
+    },
+
+    async trade(token: string, bet: { marketId: string; side: Side; amount: number }) {
+      const guest = await guestOf(token);
+      if (!AMOUNTS.includes(bet.amount as (typeof AMOUNTS)[number])) throw new Refusal(400, "Bet 5, 10 or 20.");
+      const market = town.view().markets.find((m) => m.id === bet.marketId);
+      if (market?.status !== "open") throw new Refusal(409, "This market is closed for trading.");
+      if (!venue.pools()[bet.marketId]?.liquidity) throw new Refusal(409, "This market's pool is still opening. Try again in a few minutes.");
+      if (!perGuest(guest.address)) throw new Refusal(429, "One bet every 30 seconds.");
+      if (!townWide("all")) throw new Refusal(429, "The town is busy with bets. Try again in a few minutes.");
+      const held = (await venue.holdings([guest.address as `0x${string}`])).get(guest.address) ?? new Map<string, bigint>();
+      if (bet.side === "yes" && (held.get("odd") ?? 0n) < BigInt(bet.amount) * UNIT) {
+        throw new Refusal(400, "Not enough ODD for that bet.");
+      }
+      if (bet.side === "no" && (held.get(bet.marketId) ?? 0n) < BigInt(bet.amount) * UNIT) {
+        // Betting NO means selling YES shares, so the first NO bet on a market comes with some.
+        if ((await giftsOf(db, guest.address)).has(bet.marketId)) throw new Refusal(400, "You have no YES shares left to sell here.");
+        await venue.giveYes(token, bet.marketId);
+      }
+      const done = await venue.tradeAsGuest(token, bet);
+      if (!done) throw new Refusal(409, "The bet did not go through. Try again.");
+      await town.recordVisitorTrade({
+        visitor: guest.name,
+        address: venue.guestAddress(token),
+        marketId: bet.marketId,
+        side: bet.side,
+        amount: done.spent,
+        priceAfter: done.priceAfter,
+        txRef: done.hash,
+      });
+      log(`guests: ${guest.name} bet ${bet.side.toUpperCase()} ${done.spent} on ${bet.marketId}, now ${Math.round(done.priceAfter * 100)}%`);
+      board = undefined;
+      return { hash: done.hash, url: etherscanTx(done.hash), priceAfter: done.priceAfter, me: await me(token) };
+    },
+
+    async quote(marketId: string, side: Side, amount: number) {
+      const after = await venue.quote(marketId, side, amount);
+      if (after === undefined) throw new Refusal(404, "No pool for this market yet.");
+      return { priceAfter: after };
+    },
+
+    /** The top ten, and the asking guest's own row wherever it is. */
+    async leaderboard(token?: string) {
+      const rows = await standingsNow();
+      const address = token ? venue.guestAddress(token).toLowerCase() : undefined;
+      const mine = address ? rows.find((r) => r.address.toLowerCase() === address) : undefined;
+      const strip = (r: Standing) => ({ rank: r.rank, name: r.name, kind: r.kind, profit: r.profit, you: r === mine });
+      return { top: rows.slice(0, 10).map(strip), you: mine ? strip(mine) : null, players: rows.length };
+    },
+
+    /** The latest bets on one market, residents' and visitors', newest first. */
+    async trades(marketId: string) {
+      const names = Object.fromEntries(town.view().residents.map((r) => [r.id, r.name]));
+      const events = await recentEvents(db, ["trade_executed", "visitor_traded"], 300);
+      return events
+        .flatMap((e) => {
+          if (e.type === "trade_executed" && e.marketId === marketId && e.txRef) {
+            return [{ who: names[e.residentId] ?? e.residentId, kind: "resident", side: e.side, amount: e.amount, priceAfter: e.priceAfter, url: etherscanTx(e.txRef) }];
+          }
+          if (e.type === "visitor_traded" && e.marketId === marketId) {
+            return [{ who: e.visitor, kind: "visitor", side: e.side, amount: e.amount, priceAfter: e.priceAfter, url: etherscanTx(e.txRef) }];
+          }
+          return [];
+        })
+        .slice(-8)
+        .reverse();
+    },
+  };
+}
+export type GuestDesk = ReturnType<typeof createGuestDesk>;
