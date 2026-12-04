@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Board } from "./components/Board";
 import { HederaLog } from "./components/HederaLog";
 import { MarketSheet } from "./components/MarketSheet";
+import { SuggestSheet } from "./components/SuggestSheet";
 import { ResidentPanel, type Asked } from "./components/ResidentPanel";
 import { WalletSheet } from "./components/WalletSheet";
 import { boardMarkets, formatAmount } from "./lib/describe";
@@ -53,7 +54,7 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const world = useRef<TownWorld | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | null>(null);
+  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | null>(null);
   const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
   const phone = useMedia(PHONE);
@@ -123,6 +124,10 @@ export function App() {
     setSelected(null);
     setSheet({ kind: "wallet" });
   };
+  const openSuggest = () => {
+    setSelected(null);
+    setSheet({ kind: "suggest" });
+  };
   const sheetMarket = sheet?.kind === "market" ? view?.markets.find((m) => m.id === sheet.id) : undefined;
   const questions = useMemo(() => Object.fromEntries((view?.markets ?? []).map((m) => [m.id, m.question])), [view?.markets]);
 
@@ -145,6 +150,7 @@ export function App() {
           me={guest.me}
           onMarket={openMarket}
           onWallet={openWallet}
+          onSuggest={openSuggest}
         />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
@@ -155,9 +161,11 @@ export function App() {
         </button>
       </div>
       <p className="credit">3D models by Kenney (CC0)</p>
-      {sheet && view && (sheet.kind === "wallet" || sheetMarket) && (
+      {sheet && view && (sheet.kind !== "market" || sheetMarket) && (
         <div ref={panel} className="panel-wrap">
-          {sheet.kind === "wallet" ? (
+          {sheet.kind === "suggest" ? (
+            <SuggestSheet view={view} me={guest.me} token={guest.token} onPlay={openWallet} onOpened={openMarket} onClose={closeSheet} />
+          ) : sheet.kind === "wallet" ? (
             <WalletSheet me={guest.me} token={guest.token} questions={questions} claim={guest.claim} onMe={guest.setMe} onClose={closeSheet} />
           ) : sheetMarket ? (
             <MarketSheet

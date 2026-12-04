@@ -75,14 +75,24 @@ function fakeVenue(db: Db) {
 
 let clock = 1_000_000;
 const recorded: unknown[] = [];
+let suggested: Market[] = [];
 const desk = () =>
   createGuestDesk({
     db: scratch.db,
     venue: fakeVenue(scratch.db),
-    town: { view: () => ({ clock: { tick: 1, day: 1, minute: 400 }, residents, businesses: [], markets: [market("m-1"), market("m-2", "closed")] }), recordVisitorTrade: async (t) => {
-      recorded.push(t);
-      return [];
-    } },
+    town: { view: () => ({ clock: { tick: 1, day: 1, minute: 400 }, residents, businesses: [], markets: [market("m-1"), market("m-2", "closed"), ...suggested] }),
+      recordVisitorTrade: async (t) => {
+        recorded.push(t);
+        return [];
+      },
+      // The town's own checks are tested in the engine; here a location question opens, a bakery one is refused.
+      suggest: async (s, by) => {
+        if (s.kind !== "resident_location") return { ok: false, reason: "already open" };
+        const opened = { ...market(`m-${3 + suggested.length}`), suggestedBy: by };
+        suggested.push(opened);
+        return { ok: true, market: opened };
+      },
+    },
     log: () => {},
     now: () => clock,
   });
@@ -98,6 +108,7 @@ describe("guest desk", () => {
   beforeEach(async () => {
     await scratch.reset();
     recorded.length = 0;
+    suggested = [];
     clock = 1_000_000;
   });
 
@@ -126,6 +137,19 @@ describe("guest desk", () => {
     expect(done).toMatchObject({ priceAfter: 0.71, me: { dollars: 90, shares: { "m-1": 10 } } });
     expect(recorded).toMatchObject([{ visitor: "Sid", marketId: "m-1", side: "yes", amount: 10 }]);
     await refused(guests.trade(token(1), { marketId: "m-1", side: "yes", amount: 5 }), 429);
+  });
+
+  it("takes one market suggestion a day from each guest, and passes on the town's refusals", async () => {
+    const guests = desk();
+    const where = { kind: "resident_location", residentId: "mara", location: "city", closeDay: 2 } as const;
+    await refused(guests.suggest(token(1), where), 401);
+    await guests.claim(token(1), "Sid", "1.1.1.1");
+    await refused(guests.suggest(token(1), { kind: "business_open", residentId: "mara", closeDay: 2 }), 409);
+    const { market: opened } = await guests.suggest(token(1), where);
+    expect(opened.suggestedBy).toMatchObject({ name: "Sid", address: `0x${token(1).slice(0, 40)}` });
+    await refused(guests.suggest(token(1), where), 429);
+    clock += 24 * 60 * 60 * 1000;
+    await guests.suggest(token(1), where);
   });
 
   it("gives YES shares for the first NO bet on a market, and only once", async () => {

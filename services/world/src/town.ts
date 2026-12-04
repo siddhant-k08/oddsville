@@ -35,6 +35,7 @@ import {
   recordTrade,
   recordVisitorTrade,
   relationshipOf,
+  suggestionTemplate,
   tick,
   World,
   type Decisions,
@@ -47,7 +48,7 @@ import {
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
 import type { TownFacts } from "@oddsville/ens";
-import type { WorldEvent } from "@oddsville/shared";
+import type { Market, SuggestedBy, Suggestion, WorldEvent } from "@oddsville/shared";
 import { z } from "zod";
 import { publicView } from "./view";
 
@@ -199,6 +200,30 @@ export async function openTown(options: Options) {
     });
   }
 
+  /** A visitor's market: code checks it, the Gazette writes its headline and odds, and it opens like any other. */
+  async function suggest(suggestion: Suggestion, by: SuggestedBy): Promise<{ ok: true; market: Market } | { ok: false; reason: string }> {
+    const checked = suggestionTemplate(world, suggestion);
+    if (!checked.ok) return checked;
+    const { template } = checked;
+    const news = (await recentEvents(db, NEWSWORTHY, NEWS_ITEMS)).map((event) => newsLine(world, event));
+    const written = await writeMarket(llm, { world, candidates: [template], news });
+    // Without the model the market still opens, as a plain toss-up.
+    const headline = written.ok ? written.headline : `A visitor asks: ${template.question}`.slice(0, 140);
+    const openingProbability = written.ok ? written.openingProbability : 0.5;
+    return exclusive(async () => {
+      // The town may have moved on while the Gazette wrote.
+      const again = suggestionTemplate(world, suggestion);
+      if (!again.ok) return again;
+      const result = openMarket(world, { ...again.template, headline, openingProbability, suggestedBy: by });
+      await commit(result.world, observe(minds, result.world, result.events), result.events);
+      log(`${by.name} suggested a market: ${template.question} (${Math.round(openingProbability * 100)}% yes)`);
+      onNews?.(result.events);
+      const market = world.markets.at(-1);
+      if (!market) throw new Error("the market did not open");
+      return { ok: true as const, market };
+    });
+  }
+
   async function step() {
     const decisions = pending;
     pending = {};
@@ -231,6 +256,7 @@ export async function openTown(options: Options) {
 
   return {
     step: () => exclusive(step),
+    suggest,
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>

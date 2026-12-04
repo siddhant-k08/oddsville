@@ -10,7 +10,7 @@ import {
   touchClaim,
   type Db,
 } from "@oddsville/db";
-import { checkName, guestName, type Market, type Side } from "@oddsville/shared";
+import { checkName, guestName, type Market, type Side, type Suggestion } from "@oddsville/shared";
 import { etherscanTx, GUEST_DOLLARS, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
 import type { Town } from "../town";
 import { createRateLimit } from "../ask/limit";
@@ -39,7 +39,7 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 type Options = {
   db: Db;
   venue: Venue;
-  town: Pick<Town, "view" | "recordVisitorTrade">;
+  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest">;
   log: (message: string) => void;
   now?: () => number;
 };
@@ -49,6 +49,8 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
   const perGuest = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: 30_000, now });
   const townWide = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 120, windowMs: HOUR_MS, now });
   const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
+  const suggestions = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
+  const suggesting = new Set<string>();
   let board: { at: number; rows: Standing[] } | undefined;
 
   async function guestOf(token: string) {
@@ -174,6 +176,27 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
       log(`guests: ${guest.name} bet ${bet.side.toUpperCase()} ${done.spent} on ${bet.marketId}, now ${Math.round(done.priceAfter * 100)}%`);
       board = undefined;
       return { hash: done.hash, url: etherscanTx(done.hash), priceAfter: done.priceAfter, me: await me(token) };
+    },
+
+    /** A visitor's market idea: once a day each, checked by code, written up by the Gazette. */
+    async suggest(token: string, suggestion: Suggestion) {
+      const guest = await guestOf(token);
+      const last = town
+        .view()
+        .markets.filter((m) => m.suggestedBy?.address === guest.address)
+        .map((m) => Date.parse(m.suggestedBy?.at ?? ""))
+        .sort((a, b) => b - a)[0];
+      if (last !== undefined && now() - last < DAY_MS) throw new Refusal(429, "You can suggest one market a day.");
+      if (suggesting.has(guest.address)) throw new Refusal(429, "The Gazette is already looking at your last suggestion.");
+      if (!suggestions("all")) throw new Refusal(429, "The Gazette has read enough suggestions this hour. Try again later.");
+      suggesting.add(guest.address);
+      try {
+        const result = await town.suggest(suggestion, { name: guest.name, address: guest.address, at: new Date(now()).toISOString() });
+        if (!result.ok) throw new Refusal(409, result.reason);
+        return { market: result.market };
+      } finally {
+        suggesting.delete(guest.address);
+      }
     },
 
     async quote(marketId: string, side: Side, amount: number) {

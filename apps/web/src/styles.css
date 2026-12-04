@@ -408,6 +408,97 @@ button.market-card:active {
   background: #f1f2f7;
 }
 
+.market-by {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The last card on the board: an empty slot a visitor can fill. */
+button.suggest-card {
+  justify-content: center;
+  gap: 4px;
+  border: 2.5px dashed var(--sun);
+  background: transparent;
+  color: var(--sun);
+}
+
+.suggest-card::before {
+  display: none;
+}
+
+.suggest-card .market-question {
+  min-height: 0;
+  font-family: var(--display);
+  font-size: 17px;
+}
+
+.suggest-card .market-status {
+  margin-left: 0;
+  color: #d6d9e6;
+  white-space: normal;
+}
+
+.suggest-plus {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.suggest-card:hover {
+    background: rgba(255, 197, 61, 0.1);
+  }
+}
+
+/* ---- suggest sheet ---- */
+
+.choice.kinds {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 0;
+}
+
+.choice.kinds button {
+  font-size: 15px;
+}
+
+.suggest-fields {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.suggest-fields label {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.suggest-fields select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  font-size: 16px;
+}
+
+.suggest-fields .choice {
+  margin-top: 0;
+}
+
+.suggest-headline {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+}
+
 /* ---- Hedera log ---- */
 
 .log {

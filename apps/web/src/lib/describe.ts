@@ -117,7 +117,7 @@ export function marketsAbout(markets: Market[], residentId: string): Market[] {
 }
 
 /** What the board shows: open markets, then the most recently settled, newest first. */
-export function boardMarkets(markets: Market[], limit = 6): Market[] {
+export function boardMarkets(markets: Market[], limit = 8): Market[] {
   const open = markets.filter((m) => m.status === "open");
   const settled = markets.filter((m) => m.status !== "open");
   return [...open.reverse(), ...settled.reverse()].slice(0, limit);

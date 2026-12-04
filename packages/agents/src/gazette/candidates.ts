@@ -1,4 +1,4 @@
-import { conditionKey, MAX_OPEN_MARKETS, type World } from "@oddsville/engine";
+import { conditionKey, MAX_OPEN_MARKETS, openOf, type World } from "@oddsville/engine";
 import type { MarketTemplate } from "@oddsville/shared";
 
 const PRINT_HOURS = [8, 12, 16, 20];
@@ -10,7 +10,7 @@ export const gazetteDue = (clock: { minute: number }): boolean =>
 /** Every market that could be opened now. Code writes the question, so it matches how it is settled. */
 export function marketCandidates(world: World): MarketTemplate[] {
   const open = world.markets.filter((m) => m.status === "open");
-  if (open.length >= MAX_OPEN_MARKETS) return [];
+  if (openOf(world.markets, false).length >= MAX_OPEN_MARKETS) return [];
   const nameOf = (id: string) => world.residents.find((r) => r.persona.id === id)?.persona.name ?? id;
   const tomorrow = world.clock.day + 1;
   const openingDay = Math.max(3, tomorrow);

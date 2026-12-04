@@ -27,7 +27,9 @@ export function newsLine(world: World, event: WorldEvent): string {
       case "business_status_changed":
         return `${nameOf(event.residentId)}'s business is now ${event.open ? "open" : "closed"}.`;
       case "market_opened":
-        return `A market opened: ${event.market.question}`;
+        return event.market.suggestedBy
+          ? `A visitor, ${event.market.suggestedBy.name}, had a market opened: ${event.market.question}`
+          : `A market opened: ${event.market.question}`;
       case "market_resolved":
         return `A market resolved ${event.outcome}: ${question(event.marketId)}`;
       case "paid_answer":

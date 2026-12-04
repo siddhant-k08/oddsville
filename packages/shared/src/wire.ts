@@ -22,6 +22,8 @@ export const TownView = z.object({
   tickMs: z.number().positive(),
   residents: z.array(PublicResident),
   businesses: z.array(PublicBusiness),
+  /** Pairs who are partners now: the only relationships that can still change. */
+  partners: z.array(z.tuple([ResidentId, ResidentId])).optional(),
   markets: z.array(Market),
   /** YES price on each market's Uniswap pool, once it trades there. */
   prices: z.record(z.string(), Probability).optional(),

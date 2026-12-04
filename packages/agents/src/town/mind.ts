@@ -58,7 +58,12 @@ function notices(world: World, event: WorldEvent): Notice[] {
       return everyone(text, [event.residentId]);
     }
     case "market_opened":
-      return everyone(`A market opened: "${event.market.question}"`, event.market.subjects);
+      return everyone(
+        event.market.suggestedBy
+          ? `A visitor, ${event.market.suggestedBy.name}, asked the Gazette for a market: "${event.market.question}"`
+          : `A market opened: "${event.market.question}"`,
+        event.market.subjects,
+      );
     case "market_resolved":
       return everyone(`A market resolved ${event.outcome}: "${question(event.marketId)}"`);
     case "trade_executed":

@@ -17,6 +17,9 @@ export function publicView(world: World): TownState {
       money,
     })),
     businesses: world.businesses.map(({ location, ownerId, open }) => ({ location, ownerId, open })),
+    partners: Object.entries(world.relationships)
+      .filter(([, status]) => status === "partners")
+      .map(([key]) => key.split("|") as [string, string]),
     markets: world.markets,
   });
 }
