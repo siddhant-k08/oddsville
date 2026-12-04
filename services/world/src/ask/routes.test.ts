@@ -2,10 +2,10 @@ import { findReceipt, listProofLinks, readEvents } from "@oddsville/db";
 import { createScratchDb, type ScratchDb } from "@oddsville/db/testing";
 import { heroScenario } from "@oddsville/engine";
 import { commitmentOf, type Submit } from "@oddsville/hedera";
-import { AskReply } from "@oddsville/shared";
+import { AskReply, TipReply } from "@oddsville/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { fakeBrain } from "../testing/fake";
-import { fakeFacilitator, PAYER, payAndAsk, SETTLEMENT } from "../testing/x402";
+import { fakeFacilitator, PAYER, payAndAsk, payAndTip, SETTLEMENT } from "../testing/x402";
 import { openTown } from "../town";
 import { createDesk, type DeskBroker } from "./desk";
 import { askRoutes } from "./routes";
@@ -40,6 +40,7 @@ async function setUp({ model, ownAccounts = [], facilitatorDown = false, broker 
   const fake = fakeBrain(async ({ jsonSchema }) => {
     await model?.();
     if (hedera.modelDown) return "nonsense";
+    if (JSON.stringify(jsonSchema).includes('"call"')) return JSON.stringify({ mode: "lie", call: "no", reason: "He is not going anywhere." });
     const lie = JSON.stringify(jsonSchema).includes('"enum":["lie"]');
     return JSON.stringify(lie ? { mode: "lie", text: "I am staying put." } : { mode: "truth", text: "Honestly, yes." });
   });
@@ -65,7 +66,7 @@ async function setUp({ model, ownAccounts = [], facilitatorDown = false, broker 
     town,
     facilitator: facilitator.client,
     payTo: "0.0.100",
-    accounts: { dev: "0.0.300" },
+    accounts: { dev: "0.0.300", priya: "0.0.301" },
     ...price,
     onRecorded: (events) => recorded.push(...events.map((e) => e.type)),
   });
@@ -238,3 +239,37 @@ describe("paid questions", () => {
     expect(log.filter((l) => l === "settle")).toHaveLength(1);
   });
 });
+
+describe("tips", () => {
+  const by = { name: "Sid", address: `0x${"a".repeat(40)}`, at: new Date(0).toISOString() };
+  const devCity = { kind: "resident_location", residentId: "dev", location: "city", closeDay: 3 } as const;
+
+  it("sells a sealed call on an open market into the resident's own account, and notes the market", async () => {
+    const { app, town } = await setUp();
+    const opened = await town.suggest(devCity, by);
+    if (!opened.ok) throw new Error(opened.reason);
+    const marketId = opened.market.id;
+    const unpaid = await app.request(`/residents/priya/tips/${marketId}`, { method: "POST" });
+    expect(unpaid.status).toBe(402);
+    const response = await payAndTip(app, "priya", marketId, { "x-tip-guest": `0x${"B".repeat(40)}` });
+    expect(response.status).toBe(200);
+    const tip = TipReply.parse(await response.json());
+    expect(tip).toMatchObject({ residentId: "priya", marketId, call: "no", reason: "He is not going anywhere.", answer: "NO. He is not going anywhere." });
+    expect(await findReceipt(scratch.db, tip.questionId)).toMatchObject({ marketId, call: "no", mode: "lie", guestAddress: `0x${"b".repeat(40)}` });
+    const paid = (await readEvents(scratch.db)).map((s) => s.event).find((e) => e.type === "paid_answer");
+    expect(paid).toMatchObject({ residentId: "priya", marketId });
+  });
+
+  it("sells tips only from residents with their own account", async () => {
+    const { app } = await setUp();
+    expect((await app.request("/residents/mara/tips/m-1", { method: "POST" })).status).toBe(404);
+  });
+
+  it("does not charge for a tip on a market that is not open", async () => {
+    const { app, log } = await setUp();
+    const response = await payAndTip(app, "priya", "m-9");
+    expect(response.status).toBe(409);
+    expect(log.filter((l) => l === "settle")).toHaveLength(0);
+  });
+});
+

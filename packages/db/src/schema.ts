@@ -82,8 +82,17 @@ export const receipts = pgTable(
     settledAt: instant("settled_at"),
     revealedAt: instant("revealed_at"),
     createdAt: instant("created_at").notNull().defaultNow(),
+    /** A tip: a sealed YES or NO call on this market. Empty for a free-form question. */
+    marketId: text("market_id"),
+    call: text("call", { enum: ["yes", "no"] }),
+    /** For a tip bought in the web app: the visitor's guest wallet, which a refund goes to in ODD. */
+    guestAddress: text("guest_address"),
+    /** Code's check once the market settled: right, wrong, or void when it was called off. */
+    verdict: text("verdict", { enum: ["right", "wrong", "void"] }),
+    refundRef: text("refund_ref"),
+    refundedAt: instant("refunded_at"),
   },
-  (table) => [index("receipts_resident_idx").on(table.residentId)],
+  (table) => [index("receipts_resident_idx").on(table.residentId), index("receipts_market_idx").on(table.marketId)],
 );
 
 /** Who is running something that must only run once, such as the town. */

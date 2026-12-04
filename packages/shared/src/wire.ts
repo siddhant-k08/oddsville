@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { AnswerText } from "./action";
 import { Sha256Hex, WorldEvent } from "./event";
-import { Day, QuestionId, ResidentId } from "./ids";
+import { Day, MarketId, QuestionId, ResidentId, Side } from "./ids";
 import { Market, Probability } from "./market";
 import { LocationId } from "./world";
 
@@ -83,6 +83,16 @@ export type AskReply = z.infer<typeof AskReply>;
 export const DemoAskRequest = AskRequest.extend({ residentId: ResidentId });
 export const DemoAskReply = AskReply.extend({ payment: z.object({ transaction: z.string(), url: z.url() }) });
 export type DemoAskReply = z.infer<typeof DemoAskReply>;
+
+/**
+ * A tip: the resident's YES or NO call on one open market, with a reason. Sealed on Hedera before it is returned;
+ * if the call turns out wrong (or the market is called off) the price comes back to the payer.
+ */
+export const TipReply = AskReply.extend({ marketId: MarketId, call: Side, reason: z.string() });
+export type TipReply = z.infer<typeof TipReply>;
+export const DemoTipRequest = z.object({ residentId: ResidentId, marketId: MarketId });
+export const DemoTipReply = TipReply.extend({ payment: z.object({ transaction: z.string(), url: z.url() }) });
+export type DemoTipReply = z.infer<typeof DemoTipReply>;
 
 /** One movement in an agent's books, as published and as served. Amounts are in smallest units. */
 export const LedgerEntry = z.object({

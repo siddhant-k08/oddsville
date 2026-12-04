@@ -14,6 +14,7 @@ export const NEWSWORTHY: WorldEventType[] = [
   "market_resolved",
   "paid_answer",
   "receipt_revealed",
+  "tip_refunded",
 ];
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -48,6 +49,8 @@ export function newsLine(world: World, event: WorldEvent): string {
         return `A market resolved ${event.outcome}: ${question(event.marketId)}`;
       case "paid_answer":
         return `Someone paid ${nameOf(event.residentId)} to answer a question.`;
+      case "tip_refunded":
+        return `${nameOf(event.residentId)} sold a tip that missed on "${question(event.marketId)}" and refunded the buyer.`;
       case "receipt_revealed":
         return `A paid answer by ${nameOf(event.residentId)} was revealed as ${event.mode}: "${event.answer}"`;
       default:

@@ -1,9 +1,9 @@
 import { adminRoutes } from "./admin";
-import { addGift, addProofLink, closingConsensus, decidingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addGift, addProofLink, closingConsensus, decidingConsensus, findGuest, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
-import type { Venue } from "@oddsville/uniswap";
+import { noAsset, type Venue } from "@oddsville/uniswap";
 import {
   assetDecimals,
   assetName,
@@ -17,7 +17,8 @@ import {
 import type { About, WorldEvent } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
-import { demoRoutes, type Pay } from "./ask/demo";
+import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
+import { createRefunder } from "./tips/refunder";
 import { createDesk } from "./ask/desk";
 import { createRateLimit } from "./ask/limit";
 import { askRoutes } from "./ask/routes";
@@ -37,6 +38,16 @@ const POOLS_MS = 30_000;
 /** A resident trades at most this often, whatever their mind says. */
 const TRADE_GAP_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60 * 1000;
+const REFUND_MS = 60_000;
+
+/** A resident's shares in one market, in whole tokens. */
+async function holdingOf(venue: Venue, residentId: string, marketId: string) {
+  const address = venue.residentAddress(residentId);
+  const held = (await venue.holdings([address])).get(address.toLowerCase());
+  const tokens = (units: bigint | undefined) => Math.round(Number((units ?? 0n) / 10n ** 16n)) / 100;
+  return { yes: tokens(held?.get(marketId)), no: tokens(held?.get(noAsset(marketId))) };
+}
+
 /** Most demo questions paid in an hour, whoever asks. */
 const DEMO_OVERALL = 60;
 
@@ -50,7 +61,11 @@ export type AskOptions = {
   amount: string;
   priceLabel: string;
   ownAccounts: string[];
-  demo?: { pay: Pay; perHour: number };
+  demo?: { pay: Pay & { tip?: PayTip }; perHour: number };
+  /** Our demo wallet's account, whose tips are refunded to the visitor's guest wallet. */
+  demoPayer?: string;
+  /** Sends a missed tip's price back from the resident's own Hedera account. */
+  refundUsdc?: (residentId: string, to: string, amount: bigint) => Promise<string>;
   /** Gives the scenario's broker an account and books of their own. */
   broker?: { accountId: string; submit: Submit; pay: Pay; balances: () => Promise<Balances> };
 };
@@ -208,12 +223,22 @@ export async function startService(options: Options) {
       ownAccounts,
       log,
       ...(broker ? { broker } : {}),
+      ...(uniswap ? { holdingOf: (residentId: string, marketId: string) => holdingOf(uniswap.venue, residentId, marketId) } : {}),
     });
     app.route("/", askRoutes({ desk, town, facilitator, payTo, ...(accounts ? { accounts } : {}), asset, amount, onRecorded: publish, log }));
     if (broker) app.get("/broker", async (c) => c.json(await broker.view()));
     if (demo) {
       const allow = createRateLimit({ perVisitor: demo.perHour, overall: DEMO_OVERALL, windowMs: HOUR_MS });
-      app.route("/", demoRoutes({ has: town.has, pay: demo.pay, allow, log }));
+      const venue = uniswap?.venue;
+      // A web tip needs a guest wallet to refund; the token is only ever turned into its address here.
+      const guestOf = venue
+        ? async (token: string) => {
+            if (!/^[0-9a-f]{64}$/.test(token)) return undefined;
+            const address = venue.guestAddress(token).toLowerCase();
+            return (await findGuest(db, address)) ? address : undefined;
+          }
+        : undefined;
+      app.route("/", demoRoutes({ has: town.has, pay: demo.pay, ...(guestOf ? { guestOf } : {}), allow, log }));
     }
   }
 
@@ -272,6 +297,19 @@ export async function startService(options: Options) {
       })
     : undefined;
 
+  // Tips that missed, or whose market was called off, are paid back once their verdict is in.
+  const refunder = ask?.refundUsdc
+    ? createRefunder({
+        db,
+        town,
+        demoPayer: ask.demoPayer,
+        refundUsdc: ask.refundUsdc,
+        ...(uniswap ? { refundOdd: (address: `0x${string}`, amount: bigint) => uniswap.venue.refund(address, amount) } : {}),
+        log,
+      })
+    : undefined;
+  const refunds = refunder ? createLoop({ run: refunder.run, delayMs: () => REFUND_MS, onError: (e) => log(`tips: ${describeError(e)}`) }) : undefined;
+
   const trader = broker
     ? createLoop({ run: broker.buyTip, delayMs: () => BROKER_MS, onError: (e) => log(`broker: ${describeError(e)}`) })
     : undefined;
@@ -308,7 +346,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), records?.stop(), markets?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), records?.stop(), markets?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

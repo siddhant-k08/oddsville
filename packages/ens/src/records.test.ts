@@ -17,6 +17,11 @@ const market = (patch: Partial<Market> = {}): Market => ({
 const calm: TownFacts = { residentId: "mara", money: 120, markets: [], rival: false, businessOpen: false, answers: [] };
 
 describe("deriveRecords", () => {
+  it("publishes the tip record as JSON, zero until a tip is sold", () => {
+    expect(deriveRecords(calm)["oddsville.tips"]).toBe('{"sold":0,"right":0,"wrong":0,"refunded":0}');
+    expect(JSON.parse(deriveRecords({ ...calm, tips: { sold: 3, right: 1, wrong: 1, refunded: 1 } })["oddsville.tips"])).toEqual({ sold: 3, right: 1, wrong: 1, refunded: 1 });
+  });
+
   it("lists the open markets about the resident with their odds", () => {
     const records = deriveRecords({ ...calm, markets: [market(), market({ id: "m-2", subjects: ["dev"] }), market({ id: "m-3", status: "resolved", outcome: "no" })] });
     expect(JSON.parse(records["oddsville.odds"])).toEqual([
@@ -48,7 +53,7 @@ describe("changedKeys", () => {
   const after = (patch: Partial<TownFacts>) => changedKeys(base, deriveRecords({ ...calm, markets: [market()], ...patch }));
 
   it("writes everything the first time", () => {
-    expect(changedKeys({}, base).sort()).toEqual(["oddsville.honesty", "oddsville.mood", "oddsville.odds", "oddsville.wealth"]);
+    expect(changedKeys({}, base).sort()).toEqual(["oddsville.honesty", "oddsville.mood", "oddsville.odds", "oddsville.tips", "oddsville.wealth"]);
   });
 
   it("ignores small moves", () => {

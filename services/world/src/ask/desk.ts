@@ -19,7 +19,8 @@ import {
   receiptMessage,
   type Submit,
 } from "@oddsville/hedera";
-import type { AnswerMode, AskReply } from "@oddsville/shared";
+import { tipText } from "@oddsville/agents";
+import type { AnswerMode, AskReply, Side, TipReply } from "@oddsville/shared";
 import { randomUUID } from "node:crypto";
 import type { Town } from "../town";
 
@@ -44,12 +45,17 @@ type Options = {
   asset: string;
   ownAccounts: string[];
   broker?: DeskBroker;
+  /** A resident's shares in a market, for their tip. */
+  holdingOf?: (residentId: string, marketId: string) => Promise<{ yes: number; no: number } | undefined>;
   log?: (message: string) => void;
 };
 
+/** Why a tip could not be sold; the payer is not charged. */
+export class TipRefused extends Error {}
+
 /** The business behind a paid question, apart from how it is paid for. */
 export function createDesk(options: Options) {
-  const { db, town, scenario, submit, receiptsTopic, asset, ownAccounts, broker, log = () => {} } = options;
+  const { db, town, scenario, submit, receiptsTopic, asset, ownAccounts, broker, holdingOf, log = () => {} } = options;
   const busy = new Set<string>();
 
   const traderFor = (residentId: string) => (broker?.residentId === residentId ? broker : undefined);
@@ -60,12 +66,37 @@ export function createDesk(options: Options) {
     const answer = await town.consider(residentId, question, price, script);
     if (!answer.ok) throw new Error(`no answer from the model: ${answer.reason}`);
 
-    const questionId = `q-${randomUUID()}`;
+    return seal({ residentId, question, mode: answer.mode, text: answer.text, amount });
+  }
+
+  /** A paid answer or tip: saved with its salt, its fingerprint sent to Hedera, and returned once it has consensus. */
+  async function seal(input: {
+    residentId: string;
+    question: string;
+    mode: AnswerMode;
+    text: string;
+    amount: string;
+    tip?: { marketId: string; call: Side; guestAddress?: string | undefined };
+  }): Promise<AskReply> {
+    const { residentId, question, mode, text, amount, tip } = input;
+    const questionId = `${tip ? "t" : "q"}-${randomUUID()}`;
     const salt = makeSalt();
-    const commitment = commitmentOf({ questionId, mode: answer.mode, answer: answer.text, salt });
+    const commitment = commitmentOf({ questionId, mode, answer: text, salt });
     // Saved first: a receipt on chain whose salt was lost could never be opened.
     const askedDay = town.view().clock.day;
-    await insertReceipt(db, { questionId, residentId, question, mode: answer.mode, answer: answer.text, salt, commitment, asset, amount, askedDay });
+    await insertReceipt(db, {
+      questionId,
+      residentId,
+      question,
+      mode,
+      answer: text,
+      salt,
+      commitment,
+      asset,
+      amount,
+      askedDay,
+      ...(tip ? { marketId: tip.marketId, call: tip.call, guestAddress: tip.guestAddress ?? null } : {}),
+    });
 
     const sent = await answerWithin(
       RECEIPT_TIMEOUT_MS,
@@ -80,10 +111,24 @@ export function createDesk(options: Options) {
     return {
       questionId,
       residentId,
-      answer: answer.text,
+      answer: text,
       commitment,
       receipt: { topicId: receiptsTopic, sequenceNumber, consensusTimestamp, url },
     };
+  }
+
+  /** A tip: the resident's sealed call on one open market. The payer's guest wallet, if any, takes an ODD refund. */
+  async function prepareTip(residentId: string, marketId: string, amount: string, guestAddress?: string): Promise<TipReply> {
+    const price = `${fromBaseUnits(amount, asset)} ${assetName(asset)}`;
+    const holding = await holdingOf?.(residentId, marketId).catch(() => undefined);
+    const tip = await town.considerTip(residentId, marketId, price, holding);
+    if (!tip.ok) {
+      if (tip.reason === "closed") throw new TipRefused("that market is not open");
+      throw new Error(`no tip from the model: ${tip.reason}`);
+    }
+    const question = `Tip on ${marketId}`;
+    const reply = await seal({ residentId, question, mode: tip.mode, text: tipText(tip.call, tip.reason), amount, tip: { marketId, call: tip.call, guestAddress } });
+    return { ...reply, marketId, call: tip.call, reason: tip.reason };
   }
 
   /** Called once the money has moved. Returns the town events this caused. */
@@ -104,12 +149,16 @@ export function createDesk(options: Options) {
       residentId: receipt.residentId,
       questionId,
       commitment: receipt.commitment,
-      note: `A stranger paid to ask: ${JSON.stringify(receipt.question)} You answered with ${AS[receipt.mode]}: "${receipt.answer}"`,
+      ...(receipt.marketId ? { marketId: receipt.marketId } : {}),
+      note: receipt.marketId
+        ? `A stranger paid for your tip on ${receipt.marketId}. You gave ${receipt.mode === "lie" ? "a call you believe is wrong" : "your honest call"}: "${receipt.answer}"`
+        : `A stranger paid to ask: ${JSON.stringify(receipt.question)} You answered with ${AS[receipt.mode]}: "${receipt.answer}"`,
     });
   }
 
   return {
     prepare,
+    prepareTip,
     settled,
     broker,
     /** One paid question per resident at a time, so a seeded beat cannot be taken twice. */

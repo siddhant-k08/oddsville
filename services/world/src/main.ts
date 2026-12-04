@@ -1,10 +1,10 @@
 import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, listGuests, loadState, openDb, saveState } from "@oddsville/db";
-import { asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
+import { agentKey, asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
 import { createVenue, loadDeployment as loadPoolContracts, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
-import { hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics } from "@oddsville/hedera";
+import { hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics, sendFromResident } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -73,9 +73,21 @@ function paidQuestions(): AskOptions | undefined {
   // The demo account may also pay the broker's dearest price.
   const demoLimit = broker ? maxPrice(BigInt(price.amount)).toString() : price.amount;
   const accounts = loadResidentAccounts();
+  const seed = process.env.ENS_AGENT_SEED;
+  // A resident refunds from their own account, signing with their own key: the broker's, or one from the seed.
+  const refundUsdc = seed
+    ? async (residentId: string, to: string, amount: bigint) => {
+        const accountId = accounts[residentId];
+        if (!accountId) throw new Error(`${residentId} has no Hedera account`);
+        const keyHex = broker && accountId === broker.id ? broker.key : agentKey(asKey(seed), residentId);
+        return sendFromResident({ accountId, keyHex, to, tokenId: price.asset, amount });
+      }
+    : undefined;
   return {
     ...price,
     accounts,
+    ...(refundUsdc ? { refundUsdc } : {}),
+    ...(demo ? { demoPayer: demo.id } : {}),
     // Money moving between the residents' own accounts is the town's, never revenue.
     ownAccounts: [...price.ownAccounts, ...Object.values(accounts)],
     scenario,

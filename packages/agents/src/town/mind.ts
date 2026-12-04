@@ -101,6 +101,8 @@ function notices(world: World, event: WorldEvent): Notice[] {
     case "market_closed":
     case "season_started":
       return [];
+    case "tip_refunded":
+      return [{ id: event.residentId, text: "A tip you sold missed, and the buyer got their money back from your account." }];
   }
 }
 

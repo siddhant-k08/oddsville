@@ -5,7 +5,11 @@ export const ODDS = "oddsville.odds";
 export const MOOD = "oddsville.mood";
 export const WEALTH = "oddsville.wealth";
 export const HONESTY = "oddsville.honesty";
-export const LIVE_KEYS = [ODDS, MOOD, WEALTH, HONESTY] as const;
+/** A resident's record as a tipster, as JSON: {"sold","right","wrong","refunded"}. Code judges every call. */
+export const TIPS = "oddsville.tips";
+export const LIVE_KEYS = [ODDS, MOOD, WEALTH, HONESTY, TIPS] as const;
+/** The records only the town may write: what others say about a resident. */
+export const TOWN_KEYS: readonly LiveKey[] = [HONESTY, TIPS];
 /** The records a resident may write about themself. Honesty is for others to say. */
 export const OWN_KEYS = [ODDS, MOOD, WEALTH] as const;
 
@@ -24,6 +28,8 @@ export type TownFacts = {
   businessOpen: boolean;
   /** How paid answers that have since been revealed were given. */
   answers: AnswerMode[];
+  /** Tips sold and how the judged ones came out. */
+  tips?: { sold: number; right: number; wrong: number; refunded: number } | undefined;
 };
 
 const SHORT_OF_MONEY = 20;
@@ -51,7 +57,14 @@ export function deriveRecords(facts: TownFacts): LiveRecords {
   const count = (mode: AnswerMode) => facts.answers.filter((a) => a === mode).length;
   const honesty =
     facts.answers.length === 0 ? "unproven" : `${count("truth")} true, ${count("lie")} false, ${count("refuse")} refused`;
-  return { [ODDS]: JSON.stringify(about), [MOOD]: mood(), [WEALTH]: String(facts.money), [HONESTY]: honesty };
+  const { sold = 0, right = 0, wrong = 0, refunded = 0 } = facts.tips ?? {};
+  return {
+    [ODDS]: JSON.stringify(about),
+    [MOOD]: mood(),
+    [WEALTH]: String(facts.money),
+    [HONESTY]: honesty,
+    [TIPS]: JSON.stringify({ sold, right, wrong, refunded }),
+  };
 }
 
 const OddsList = z.array(z.object({ id: z.string(), yes: z.number().min(0).max(1) }));

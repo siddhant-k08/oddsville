@@ -7,7 +7,9 @@ export type Receipt = typeof receipts.$inferSelect;
 export type NewReceipt = Pick<
   Receipt,
   "questionId" | "residentId" | "question" | "mode" | "answer" | "salt" | "commitment" | "asset" | "amount" | "askedDay"
->;
+> &
+  Partial<Pick<Receipt, "marketId" | "call" | "guestAddress">>;
+export type Verdict = NonNullable<Receipt["verdict"]>;
 export type Settlement = { payer: string; paymentTransaction: string; counted: boolean };
 
 export async function insertReceipt(db: Db, receipt: NewReceipt): Promise<void> {
@@ -61,4 +63,42 @@ export const revealedAnswers = (db: Db) =>
 export async function markRevealed(db: Db, questionIds: string[]): Promise<void> {
   if (questionIds.length === 0) return;
   await db.update(receipts).set({ revealedAt: new Date() }).where(inArray(receipts.questionId, questionIds));
+}
+
+/** Code's check of each tip whose market has settled. */
+export async function judgeTips(db: Db, verdicts: { questionId: string; verdict: Verdict }[]): Promise<void> {
+  for (const { questionId, verdict } of verdicts) {
+    await db.update(receipts).set({ verdict }).where(eq(receipts.questionId, questionId));
+  }
+}
+
+/** Paid-for tips that were wrong or whose market was called off, not refunded yet. */
+export const tipsToRefund = (db: Db) =>
+  db
+    .select()
+    .from(receipts)
+    .where(and(isNotNull(receipts.settledAt), inArray(receipts.verdict, ["wrong", "void"]), isNull(receipts.refundedAt)))
+    .orderBy(asc(receipts.createdAt));
+
+export async function markRefunded(db: Db, questionId: string, refundRef: string): Promise<void> {
+  await db.update(receipts).set({ refundRef, refundedAt: new Date() }).where(eq(receipts.questionId, questionId));
+}
+
+export type TipRecord = { sold: number; right: number; wrong: number; refunded: number };
+
+/** Each resident's record as a tipster: paid-for tips sold, and how those already judged came out. */
+export async function tipRecords(db: Db): Promise<Record<string, TipRecord>> {
+  const rows = await db
+    .select({ residentId: receipts.residentId, verdict: receipts.verdict, refundedAt: receipts.refundedAt })
+    .from(receipts)
+    .where(and(isNotNull(receipts.marketId), isNotNull(receipts.settledAt)));
+  const out: Record<string, TipRecord> = {};
+  for (const row of rows) {
+    const record = (out[row.residentId] ??= { sold: 0, right: 0, wrong: 0, refunded: 0 });
+    record.sold += 1;
+    if (row.verdict === "right") record.right += 1;
+    if (row.verdict === "wrong") record.wrong += 1;
+    if (row.refundedAt) record.refunded += 1;
+  }
+  return out;
 }

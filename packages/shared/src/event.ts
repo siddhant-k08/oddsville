@@ -44,7 +44,17 @@ export const WorldEvent = z.discriminatedUnion("type", [
   event("business_status_changed", { residentId: ResidentId, open: z.boolean() }),
   event("relationship_changed", { a: ResidentId, b: ResidentId, status: RelationshipStatus }),
   // Public before resolution: the commitment only. The answer and mode stay private until the reveal.
-  event("paid_answer", { questionId: QuestionId, residentId: ResidentId, commitment: Sha256Hex }),
+  event("paid_answer", { questionId: QuestionId, residentId: ResidentId, commitment: Sha256Hex, marketId: MarketId.optional() }),
+  // A tip's call was wrong, or its market was called off: the price went back to whoever paid.
+  event("tip_refunded", {
+    questionId: QuestionId,
+    residentId: ResidentId,
+    marketId: MarketId,
+    to: z.string().min(1),
+    amount: z.string().min(1),
+    asset: z.string().min(1),
+    ref: z.string().min(1),
+  }),
   event("receipt_revealed", {
     questionId: QuestionId,
     residentId: ResidentId,

@@ -31,12 +31,12 @@ function setUp(town: TownFacts[], perHour = 6) {
 }
 
 describe("record keeper", () => {
-  it("has each resident write their own records, and the town write honesty", async () => {
+  it("has each resident write their own records, and the town write honesty and the tip record", async () => {
     const { keeper, ens, proofs } = setUp([facts("mara")]);
     await keeper.sync();
     expect(ens.writes).toEqual([
       { residentId: "mara", as: "resident", keys: ["oddsville.mood", "oddsville.odds", "oddsville.wealth"] },
-      { residentId: "mara", as: "town", keys: ["oddsville.honesty"] },
+      { residentId: "mara", as: "town", keys: ["oddsville.honesty", "oddsville.tips"] },
     ]);
     expect(proofs).toHaveLength(2);
   });

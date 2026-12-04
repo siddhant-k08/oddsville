@@ -5,8 +5,9 @@ import { x402ResourceServer, type FacilitatorClient } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { paymentMiddleware } from "@x402/hono";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import type { Town } from "../town";
-import type { Desk } from "./desk";
+import { TipRefused, type Desk } from "./desk";
 
 const NETWORK = "hedera:testnet";
 
@@ -38,17 +39,24 @@ export function askRoutes({ desk, town, facilitator, payTo, accounts = {}, asset
     const trader = traderFor(residentId);
     return trader ? { payTo: trader.accountId, amount: (await trader.quote()).amount } : { payTo: accounts[residentId] ?? payTo, amount };
   }
+  const accepts = {
+    scheme: "exact",
+    network: NETWORK,
+    payTo: async ({ path }: { path: string }) => (await terms(path)).payTo,
+    price: async ({ path }: { path: string }) => ({ asset, amount: (await terms(path)).amount }),
+    maxTimeoutSeconds: 120,
+  } as const;
   const payment = paymentMiddleware(
     {
       "POST /residents/:id/ask": {
-        accepts: {
-          scheme: "exact",
-          network: NETWORK,
-          payTo: async ({ path }) => (await terms(path)).payTo,
-          price: async ({ path }) => ({ asset, amount: (await terms(path)).amount }),
-          maxTimeoutSeconds: 120,
-        },
+        accepts,
         description: "Ask an Oddsville resident one question. They may tell the truth, lie or refuse.",
+        mimeType: "application/json",
+      },
+      "POST /residents/:id/tips/:marketId": {
+        accepts,
+        description:
+          "Buy an Oddsville resident's YES or NO call on one open market. It is sealed on Hedera first; if the call is wrong, the price is refunded to you.",
         mimeType: "application/json",
       },
     },
@@ -57,10 +65,14 @@ export function askRoutes({ desk, town, facilitator, payTo, accounts = {}, asset
 
   const app = new Hono<{ Variables: { questionId: string } }>();
 
-  app.use("/residents/:id/ask", async (c, next) => {
-    const residentId = c.req.param("id");
+  const guard = createMiddleware<{ Variables: { questionId: string } }>(async (c, next) => {
+    const residentId = c.req.param("id") ?? "";
     if (c.req.method !== "POST") return next();
     if (!town.has(residentId)) return c.json({ error: "no such resident" }, 404);
+    // A tip is refunded from the seller's own account, so only residents with one sell tips.
+    if (c.req.path.includes("/tips/") && !accounts[residentId] && !traderFor(residentId)) {
+      return c.json({ error: "this resident does not sell tips" }, 404);
+    }
     if ((await traderFor(residentId)?.quote())?.quiet) {
       return c.json({ error: "this resident has nothing to sell right now" }, 503);
     }
@@ -82,7 +94,10 @@ export function askRoutes({ desk, town, facilitator, payTo, accounts = {}, asset
       desk.release(residentId);
     }
   });
-  app.use("/residents/:id/ask", payment);
+  for (const path of ["/residents/:id/ask", "/residents/:id/tips/:marketId"]) {
+    app.use(path, guard);
+    app.use(path, payment);
+  }
 
   app.post("/residents/:id/ask", async (c) => {
     const body = AskRequest.safeParse(await c.req.json().catch(() => null));
@@ -97,6 +112,22 @@ export function askRoutes({ desk, town, facilitator, payTo, accounts = {}, asset
     } catch (error) {
       log(`paid question failed: ${describeError(error)}`);
       return c.json({ error: "the resident cannot answer right now, you have not been charged" }, 503);
+    }
+  });
+
+  app.post("/residents/:id/tips/:marketId", async (c) => {
+    try {
+      const header = c.req.header("payment-signature") ?? c.req.header("x-payment") ?? "";
+      const paid = decodePaymentSignatureHeader(header).accepted.amount;
+      // Only our own demo wallet's tips are refunded to a guest wallet; anyone else is refunded where they paid from.
+      const guest = c.req.header("x-tip-guest")?.toLowerCase();
+      const reply = await desk.prepareTip(c.req.param("id"), c.req.param("marketId"), paid, guest && /^0x[0-9a-f]{40}$/.test(guest) ? guest : undefined);
+      c.set("questionId", reply.questionId);
+      return c.json(reply);
+    } catch (error) {
+      if (error instanceof TipRefused) return c.json({ error: `${error.message}, you have not been charged` }, 409);
+      log(`tip failed: ${describeError(error)}`);
+      return c.json({ error: "the resident cannot give a tip right now, you have not been charged" }, 503);
     }
   });
 

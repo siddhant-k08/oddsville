@@ -13,7 +13,7 @@ function apply(world: World, change: (ctx: Context) => void) {
   return { world: draft, events: ctx.events };
 }
 
-export const recordPaidAnswer = (world: World, answer: { residentId: string; questionId: string; commitment: string }) =>
+export const recordPaidAnswer = (world: World, answer: { residentId: string; questionId: string; commitment: string; marketId?: string }) =>
   apply(world, (ctx) => {
     if (!findResident(ctx.world, answer.residentId)) throw new Error(`no resident ${answer.residentId}`);
     emit(ctx, { type: "paid_answer", ...answer });
@@ -22,6 +22,12 @@ export const recordPaidAnswer = (world: World, answer: { residentId: string; que
 /** Announces a town started from scratch, with its season. */
 export const startSeason = (world: World, season: number, scenario: string) =>
   apply(world, (ctx) => emit(ctx, { type: "season_started", season, scenario }));
+
+/** A tip's price went back to its buyer. */
+export const recordTipRefund = (
+  world: World,
+  refund: { questionId: string; residentId: string; marketId: string; to: string; amount: string; asset: string; ref: string },
+) => apply(world, (ctx) => emit(ctx, { type: "tip_refunded", ...refund }));
 
 export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
 

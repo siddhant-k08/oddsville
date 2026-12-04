@@ -1,6 +1,7 @@
 import {
   AgentsState,
   answerQuestion,
+  sellTip,
   attend,
   createAgentsState,
   dueResidents,
@@ -22,8 +23,11 @@ import {
   hasEvents,
   loadState,
   markRevealed,
+  judgeTips,
+  type Verdict,
   recentEvents,
   revealedAnswers,
+  tipRecords,
   saveState,
   unrevealedReceipts,
   type Db,
@@ -40,6 +44,7 @@ import {
   recordVisitorTrade,
   relationshipOf,
   startSeason,
+  recordTipRefund,
   suggestionTemplate,
   moveIn as arrive,
   moveInRefusal,
@@ -105,6 +110,7 @@ async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Save
  */
 export async function openTown(options: Options) {
   const { db, config, brain, gazette, odds = () => ({}), prices = () => ({}), onTrade, onNews, price = simulateOdds, log = () => {} } = options;
+  const livePrice = (marketId: string): number | undefined => (prices() as Record<string, number>)[marketId] ?? (odds() as Record<string, number>)[marketId];
   const saved = await restore(db, config);
   const { llm, budget } = brain(saved.usage);
   let { world, minds } = saved;
@@ -162,6 +168,7 @@ export async function openTown(options: Options) {
    * while any market that was already running about that resident is still undecided, so a
    * shorter market cannot give away what people are still betting on. An answer nobody is
    * betting on is opened at the end of the following day, so none stays sealed for good.
+   * A tip is opened as soon as its own market is decided, and code judges its call against the outcome.
    */
   async function reckon(after: World, events: WorldEvent[]) {
     const subjects = new Set(
@@ -169,13 +176,25 @@ export async function openTown(options: Options) {
         event.type === "market_resolved" ? (after.markets.find((m) => m.id === event.marketId)?.subjects ?? []) : [],
       ),
     );
+    const resolved = new Set(events.flatMap((event) => (event.type === "market_resolved" ? [event.marketId] : [])));
     const newDay = after.clock.minute === 0;
-    if (subjects.size === 0 && !newDay) return { world: after, events, revealed: [] };
-    const sealed = (await unrevealedReceipts(db)).filter(
-      ({ residentId, askedDay }) =>
-        !after.markets.some((m) => m.status === "open" && m.subjects.includes(residentId) && (m.openedDay ?? 0) <= askedDay) &&
-        (subjects.has(residentId) || (newDay && askedDay <= after.clock.day - 2)),
+    const none = { world: after, events, revealed: [] as string[], judged: [] as { questionId: string; verdict: Verdict }[] };
+    if (subjects.size === 0 && resolved.size === 0 && !newDay) return none;
+    const marketOf = (id: string) => after.markets.find((m) => m.id === id);
+    // Called-off markets are caught at the next new day.
+    const decided = (id: string) => resolved.has(id) || (newDay && marketOf(id) !== undefined && marketOf(id)?.status !== "open");
+    const sealed = (await unrevealedReceipts(db)).filter(({ residentId, askedDay, marketId }) =>
+      marketId
+        ? decided(marketId)
+        : !after.markets.some((m) => m.status === "open" && m.subjects.includes(residentId) && (m.openedDay ?? 0) <= askedDay) &&
+          (subjects.has(residentId) || (newDay && askedDay <= after.clock.day - 2)),
     );
+    const judged = sealed.flatMap(({ questionId, marketId, call }) => {
+      const market = marketId ? marketOf(marketId) : undefined;
+      if (!market) return [];
+      const verdict: Verdict = market.cancelled ? "void" : market.outcome === call ? "right" : "wrong";
+      return [{ questionId, verdict }];
+    });
     const opened = recordReveals(
       after,
       sealed.map(({ questionId, residentId, mode, answer, salt, commitment }) => ({
@@ -187,7 +206,7 @@ export async function openTown(options: Options) {
         commitment,
       })),
     );
-    return { world: opened.world, events: [...events, ...opened.events], revealed: sealed.map((r) => r.questionId) };
+    return { world: opened.world, events: [...events, ...opened.events], revealed: sealed.map((r) => r.questionId), judged };
   }
 
   /** The town's odds for each question, by simulation. The event loop gets a turn between questions. */
@@ -331,7 +350,10 @@ export async function openTown(options: Options) {
       const after = await reckon(result.world, result.events);
       const heard = observe(minds, after.world, after.events);
       const due = thinking || llm.status().exhausted ? [] : dueResidents(after.world, heard);
-      await commit(after.world, attend(heard, due), after.events, (tx) => markRevealed(tx, after.revealed));
+      await commit(after.world, attend(heard, due), after.events, async (tx) => {
+        await markRevealed(tx, after.revealed);
+        await judgeTips(tx, after.judged);
+      });
       refused += result.rejected.length;
       // Trades need the chain; without one they are only noted.
       for (const effect of result.effects) {
@@ -370,12 +392,26 @@ export async function openTown(options: Options) {
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>
       answerQuestion(llm, { world, state: minds, residentId, question, price, script, odds: odds() }),
+    /** Asks a resident for their call on an open market. Changes nothing yet. */
+    considerTip: async (residentId: string, marketId: string, price: string, holding?: { yes: number; no: number }) => {
+      const market = world.markets.find((m) => m.id === marketId && m.status === "open");
+      if (!market) return { ok: false as const, reason: "closed" as const };
+      return sellTip(llm, { world, state: minds, residentId, market, price, odds: livePrice(marketId), holding });
+    },
     /** Once an answer is paid for, it becomes part of the town and of the resident's memory. */
-    recordPaidAnswer: ({ note, ...answer }: { residentId: string; questionId: string; commitment: string; note: string }) =>
+    recordPaidAnswer: ({ note, ...answer }: { residentId: string; questionId: string; commitment: string; marketId?: string; note: string }) =>
       exclusive(async () => {
         const result = recordPaidAnswer(world, answer);
         const heard = observe(minds, result.world, result.events);
         await commit(result.world, remember(heard, answer.residentId, result.world.clock, note), result.events);
+        return result.events;
+      }),
+    /** A refund for a tip that missed, once the money has moved. */
+    recordTipRefund: (refund: Parameters<typeof recordTipRefund>[1]) =>
+      exclusive(async () => {
+        const result = recordTipRefund(world, refund);
+        await commit(result.world, observe(minds, result.world, result.events), result.events);
+        onNews?.(result.events);
         return result.events;
       }),
     /** A trade the market's pool confirmed. Everyone may hear of it. */
@@ -397,6 +433,7 @@ export async function openTown(options: Options) {
     /** What each resident's public records are made of. */
     async facts(): Promise<TownFacts[]> {
       const revealed = await revealedAnswers(db);
+      const tips = await tipRecords(db);
       const now = prices();
       return world.residents.map(({ persona, money }) => ({
         residentId: persona.id,
@@ -408,6 +445,7 @@ export async function openTown(options: Options) {
         ),
         businessOpen: world.businesses.some((b) => b.ownerId === persona.id && b.open),
         answers: revealed.filter((r) => r.residentId === persona.id).map((r) => r.mode),
+        tips: tips[persona.id],
       }));
     },
     /** Something one resident learned off the record. */

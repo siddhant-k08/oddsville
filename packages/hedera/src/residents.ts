@@ -1,4 +1,4 @@
-import { AccountCreateTransaction, Hbar, PrivateKey, TokenAssociateTransaction, TransferTransaction, type Client } from "@hiero-ledger/sdk";
+import { AccountCreateTransaction, Client, Hbar, PrivateKey, TokenAssociateTransaction, TransferTransaction } from "@hiero-ledger/sdk";
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 
@@ -83,4 +83,25 @@ export async function ensureResidentAccount({ client, mirror, keyHex, evmAddress
     log(`sent ${amount / 1e6} USDC to ${accountId}: ${transfer.transactionId.toString()}`);
   }
   return accountId;
+}
+
+/**
+ * Sends a token from a resident's own account, signed with their key; they pay the fee too.
+ * Returns the transaction id, as HashScan shows it.
+ */
+export async function sendFromResident(input: { accountId: string; keyHex: string; to: string; tokenId: string; amount: bigint }): Promise<string> {
+  const key = PrivateKey.fromStringECDSA(input.keyHex.replace(/^0x/, ""));
+  const client = Client.forTestnet().setOperator(input.accountId, key);
+  try {
+    const amount = Number(input.amount);
+    const response = await new TransferTransaction()
+      .addTokenTransfer(input.tokenId, input.accountId, -amount)
+      .addTokenTransfer(input.tokenId, input.to, amount)
+      .execute(client);
+    const receipt = await response.getReceipt(client);
+    if (receipt.status.toString() !== "SUCCESS") throw new Error(`refund ${response.transactionId.toString()} ended ${receipt.status.toString()}`);
+    return response.transactionId.toString();
+  } finally {
+    client.close();
+  }
 }

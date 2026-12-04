@@ -1,4 +1,5 @@
 export * from "./answer/answer";
+export * from "./answer/tip";
 export * from "./gazette/candidates";
 export * from "./gazette/gazette";
 export * from "./gazette/news";

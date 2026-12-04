@@ -1,4 +1,4 @@
-import { changedKeys, deriveRecords, HONESTY, ODDS, readOddsRecord, type LiveKey, type TownFacts } from "./records";
+import { changedKeys, deriveRecords, ODDS, readOddsRecord, TOWN_KEYS, type LiveKey, type TownFacts } from "./records";
 
 export type Signer = "resident" | "town";
 
@@ -53,9 +53,10 @@ export function createKeeper({ store, facts, perHour, now = Date.now, onWrite, l
           known.set(residentId, current);
           const next = deriveRecords(resident);
           const due = changedKeys(current, next);
-          const own = due.filter((key) => key !== HONESTY);
+          const own = due.filter((key) => !TOWN_KEYS.includes(key));
           if (own.length > 0 && mayWrite(residentId)) await publish(residentId, "resident", own, next);
-          if (due.includes(HONESTY)) await publish(residentId, "town", [HONESTY], next);
+          const towns = due.filter((key) => TOWN_KEYS.includes(key));
+          if (towns.length > 0) await publish(residentId, "town", towns, next);
         } catch (error) {
           log(`ens: could not update ${residentId}: ${describeError(error)}`);
         }

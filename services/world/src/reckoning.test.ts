@@ -99,6 +99,27 @@ describe("answers nobody is betting on", () => {
 });
 
 describe("the Reckoning", () => {
+  it("opens tips once their own market resolves, and judges each call by code", async () => {
+    const town = await open();
+    await steps(town, TO_EIGHT);
+    const tip = async (questionId: string, residentId: string, call: "yes" | "no") => {
+      const parts = { questionId, mode: "truth" as const, answer: `${call.toUpperCase()}. Because.`, salt: "d".repeat(32) };
+      await insertReceipt(scratch.db, { ...parts, askedDay: 1, residentId, question: "Tip on m-1", commitment: commitmentOf(parts), asset: "0.0.429274", amount: "100000", marketId: "m-1", call });
+      await settleReceipt(scratch.db, questionId, { payer: "0.0.9", paymentTransaction: questionId, counted: true });
+    };
+    await tip("t-yes", "priya", "yes");
+    await tip("t-no", "wren", "no");
+    await steps(town, END_OF_DAY_3 - TO_EIGHT);
+    const outcome = town.view().markets.find((m) => m.id === "m-1")?.outcome;
+    expect(outcome).toBeDefined();
+    const all = await events();
+    expect(all.filter((e) => e.type === "receipt_revealed").map((e) => e.type === "receipt_revealed" && e.questionId)).toEqual(
+      expect.arrayContaining(["t-yes", "t-no"]),
+    );
+    expect((await findReceipt(scratch.db, "t-yes"))?.verdict).toBe(outcome === "yes" ? "right" : "wrong");
+    expect((await findReceipt(scratch.db, "t-no"))?.verdict).toBe(outcome === "no" ? "right" : "wrong");
+  });
+
   it("resolves the bakery market by code and opens the receipts of those it was about", async () => {
     const town = await open();
     await steps(town, TO_EIGHT);

@@ -18,6 +18,10 @@ import {
   enqueue,
   findReceipt,
   insertReceipt,
+  judgeTips,
+  markRefunded,
+  tipRecords,
+  tipsToRefund,
   receiptConfirmed,
   releaseLease,
   settledCount,
@@ -192,6 +196,26 @@ describe("receipts", () => {
     await settleReceipt(scratch.db, "q-1", { payer: "0.0.9", paymentTransaction: "tx", counted: true });
     expect(await findReceipt(scratch.db, "q-1")).toMatchObject({ ...draft, consensusTimestamp: "5.1", payer: "0.0.9", counted: true });
     expect((await findReceipt(scratch.db, "q-1"))?.settledAt).toBeInstanceOf(Date);
+  });
+
+  it("judges tips, lists the ones owed a refund once, and keeps each tipster's record", async () => {
+    const tip = (questionId: string, residentId = "dev") => ({ ...draft, questionId, residentId, marketId: "m-1", call: "yes" as const });
+    for (const t of [tip("t-1"), tip("t-2"), tip("t-3"), tip("t-4", "priya"), tip("t-5")]) await insertReceipt(scratch.db, t);
+    for (const id of ["t-1", "t-2", "t-3", "t-4"]) await settleReceipt(scratch.db, id, { payer: "0.0.9", paymentTransaction: id, counted: true });
+    await judgeTips(scratch.db, [
+      { questionId: "t-1", verdict: "right" },
+      { questionId: "t-2", verdict: "wrong" },
+      { questionId: "t-3", verdict: "void" },
+      { questionId: "t-4", verdict: "wrong" },
+      { questionId: "t-5", verdict: "wrong" },
+    ]);
+    expect((await tipsToRefund(scratch.db)).map((t) => t.questionId)).toEqual(["t-2", "t-3", "t-4"]);
+    await markRefunded(scratch.db, "t-2", "0.0.5@1.1");
+    expect((await tipsToRefund(scratch.db)).map((t) => t.questionId)).toEqual(["t-3", "t-4"]);
+    expect(await tipRecords(scratch.db)).toEqual({
+      dev: { sold: 3, right: 1, wrong: 1, refunded: 1 },
+      priya: { sold: 1, right: 0, wrong: 1, refunded: 0 },
+    });
   });
 
   it("counts only the answers that were paid for", async () => {
