@@ -51,6 +51,8 @@ export const About = z.object({
   /** The resident who sells information at a price of their own (see /broker). */
   broker: ResidentId.nullable(),
   ens: z.object({ parent: z.string() }).nullable(),
+  /** Each founding resident's own Hedera account, which their paid answers pay into. */
+  accounts: z.record(z.string(), z.string()).optional(),
 });
 export type About = z.infer<typeof About>;
 

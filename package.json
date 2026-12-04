@@ -14,6 +14,8 @@
     "db:down": "docker compose down",
     "llm:smoke": "tsx --env-file=.env packages/agents/src/smoke.ts",
     "db:migrate": "tsx --env-file=.env packages/db/src/migrate-cli.ts",
+    "ens:hedera": "tsx --env-file=.env packages/ens/src/hedera-records-cli.ts",
+    "hedera:residents": "tsx --env-file=.env services/world/src/residents-cli.ts",
     "db:export-proofs": "tsx --env-file=.env packages/db/src/export-proofs-cli.ts",
     "hcs:topics": "tsx --env-file=.env packages/hedera/src/topics-cli.ts",
     "hcs:smoke": "tsx --env-file=.env packages/hedera/src/smoke-cli.ts",

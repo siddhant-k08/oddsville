@@ -24,6 +24,8 @@ type Props = {
   onClose: () => void;
   /** The visitor's guest token, when this newcomer is theirs to whisper to. */
   whisperToken: string | null;
+  /** The resident's own Hedera account, when they have one. */
+  hederaAccount: string | null;
 };
 
 const PROMPTS: Record<string, string> = {
@@ -36,7 +38,7 @@ const PROMPTS: Record<string, string> = {
 };
 
 export function ResidentPanel(props: Props) {
-  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken } = props;
+  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken, hederaAccount } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
   // A newcomer's ENS name takes a few minutes after they move in.
@@ -61,6 +63,11 @@ export function ResidentPanel(props: Props) {
           {ensName && (
             <a className="panel-ens" href={ens?.profile ?? `https://sepolia.app.ens.domains/${ensName}`} target="_blank" rel="noreferrer">
               {ensName}
+            </a>
+          )}
+          {hederaAccount && (
+            <a className="panel-ens" href={`https://hashscan.io/testnet/account/${hederaAccount}`} target="_blank" rel="noreferrer">
+              Hedera account {hederaAccount}
             </a>
           )}
         </div>

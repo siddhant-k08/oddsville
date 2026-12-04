@@ -4,7 +4,7 @@ import { asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment }
 import { z } from "zod";
 import { createVenue, loadDeployment as loadPoolContracts, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
-import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
+import { hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -72,8 +72,12 @@ function paidQuestions(): AskOptions | undefined {
 
   // The demo account may also pay the broker's dearest price.
   const demoLimit = broker ? maxPrice(BigInt(price.amount)).toString() : price.amount;
+  const accounts = loadResidentAccounts();
   return {
     ...price,
+    accounts,
+    // Money moving between the residents' own accounts is the town's, never revenue.
+    ownAccounts: [...price.ownAccounts, ...Object.values(accounts)],
     scenario,
     facilitator: new HTTPFacilitatorClient({ url: facilitatorUrl }),
     ...(demo ? { demo: { pay: payer(demo.id, demo.key, demoLimit), perHour: demo.perHour } } : {}),

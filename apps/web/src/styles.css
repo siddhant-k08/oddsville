@@ -967,7 +967,8 @@ button.archive-card {
 }
 
 .panel-ens {
-  display: inline-block;
+  display: block;
+  width: fit-content;
   margin-top: 4px;
   color: var(--ink);
   font-size: 13px;

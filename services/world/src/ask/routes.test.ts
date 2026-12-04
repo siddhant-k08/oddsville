@@ -65,6 +65,7 @@ async function setUp({ model, ownAccounts = [], facilitatorDown = false, broker 
     town,
     facilitator: facilitator.client,
     payTo: "0.0.100",
+    accounts: { dev: "0.0.300" },
     ...price,
     onRecorded: (events) => recorded.push(...events.map((e) => e.type)),
   });
@@ -75,12 +76,12 @@ const question = { question: "Are you staying at the bakery?" };
 const paidEvents = async () => (await readEvents(scratch.db)).filter((s) => s.event.type === "paid_answer");
 
 describe("paid questions", () => {
-  it("asks for payment first, naming the price and the receiver", async () => {
+  it("asks for payment first, naming the price and the resident's own account", async () => {
     const { app, fake } = await setUp();
     const response = await app.request("/residents/dev/ask", { method: "POST" });
     expect(response.status).toBe(402);
     const required = JSON.parse(Buffer.from(response.headers.get("payment-required") ?? "", "base64").toString());
-    expect(required.accepts[0]).toMatchObject({ scheme: "exact", network: "hedera:testnet", asset: price.asset, amount: price.amount, payTo: "0.0.100" });
+    expect(required.accepts[0]).toMatchObject({ scheme: "exact", network: "hedera:testnet", asset: price.asset, amount: price.amount, payTo: "0.0.300" });
     expect(fake.provider.requests).toHaveLength(0);
   });
 

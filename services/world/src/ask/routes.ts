@@ -15,6 +15,8 @@ type Options = {
   town: Pick<Town, "has">;
   facilitator: FacilitatorClient;
   payTo: string;
+  /** A resident's own Hedera account, where they have one; the rest are paid to `payTo`. */
+  accounts?: Record<string, string>;
   asset: string;
   amount: string;
   onRecorded: (events: WorldEvent[]) => void;
@@ -27,13 +29,14 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
  * `POST /residents/:id/ask` behind x402. The order is: payment verified, resident decides,
  * receipt reaches consensus, payment settles, answer returned. Any failure charges nothing.
  */
-export function askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded, log = () => {} }: Options) {
+export function askRoutes({ desk, town, facilitator, payTo, accounts = {}, asset, amount, onRecorded, log = () => {} }: Options) {
   const resourceServer = new x402ResourceServer(facilitator).register("hedera:*", new ExactHederaScheme());
   const traderFor = (residentId: string) => (desk.broker?.residentId === residentId ? desk.broker : undefined);
   /** Who is paid, and how much, for a question to this resident. */
   async function terms(path: string) {
-    const trader = traderFor(path.split("/")[2] ?? "");
-    return trader ? { payTo: trader.accountId, amount: (await trader.quote()).amount } : { payTo, amount };
+    const residentId = path.split("/")[2] ?? "";
+    const trader = traderFor(residentId);
+    return trader ? { payTo: trader.accountId, amount: (await trader.quote()).amount } : { payTo: accounts[residentId] ?? payTo, amount };
   }
   const payment = paymentMiddleware(
     {

@@ -44,6 +44,8 @@ export type AskOptions = {
   scenario: Scenario;
   facilitator: FacilitatorClient;
   payTo: string;
+  /** Residents' own Hedera accounts, which their paid questions pay into. */
+  accounts?: Record<string, string>;
   asset: string;
   amount: string;
   priceLabel: string;
@@ -191,10 +193,11 @@ export async function startService(options: Options) {
       : null,
     broker: broker && ask ? ask.scenario.brokerId : null,
     ens: ens ? { parent: ens.parent } : null,
+    ...(ask?.accounts ? { accounts: ask.accounts } : {}),
   };
 
   function mountPaid(app: Hono, options: AskOptions) {
-    const { demo, facilitator, payTo, asset, amount, scenario, ownAccounts } = options;
+    const { demo, facilitator, payTo, accounts, asset, amount, scenario, ownAccounts } = options;
     const desk = createDesk({
       db,
       town,
@@ -206,7 +209,7 @@ export async function startService(options: Options) {
       log,
       ...(broker ? { broker } : {}),
     });
-    app.route("/", askRoutes({ desk, town, facilitator, payTo, asset, amount, onRecorded: publish, log }));
+    app.route("/", askRoutes({ desk, town, facilitator, payTo, ...(accounts ? { accounts } : {}), asset, amount, onRecorded: publish, log }));
     if (broker) app.get("/broker", async (c) => c.json(await broker.view()));
     if (demo) {
       const allow = createRateLimit({ perVisitor: demo.perHour, overall: DEMO_OVERALL, windowMs: HOUR_MS });

@@ -215,6 +215,7 @@ export function App() {
             talks={town.talks}
             ens={ens.get(resident.id)}
             ensParent={town.about?.ens?.parent ?? null}
+            hederaAccount={town.about?.accounts?.[resident.id] ?? null}
             price={price}
             asked={answers[resident.id]}
             onAsked={(asked) => setAnswers((all) => ({ ...all, [resident.id]: asked }))}

@@ -1,3 +1,4 @@
+import { privateKeyToAccount } from "viem/accounts";
 import { bytesToHex, encodeFunctionData, encodePacked, keccak256, type Hex } from "viem";
 import { normalize, packetToBytes } from "viem/ens";
 import { resolverAbi } from "./contracts";
@@ -12,3 +13,6 @@ export const textSetter = (key: string): Hex =>
 /** Each resident signs with their own wallet, all derived from one secret that has to be kept. */
 export const agentKey = (seed: Hex, residentId: string): Hex =>
   keccak256(encodePacked(["bytes32", "string"], [seed, `resident:${residentId}`]));
+
+/** The address of a resident's wallet: on their ENS name, and the EVM alias of their Hedera account. */
+export const agentAddress = (seed: Hex, residentId: string): Hex => privateKeyToAccount(agentKey(seed, residentId)).address;
