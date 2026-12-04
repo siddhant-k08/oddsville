@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { capitalise, honestyLabel, marketsAbout, overheard, percent, timeOf, type Talk } from "../lib/describe";
 import { placeName } from "../lib/map";
 import type { EnsResident } from "../lib/useTown";
+import { api } from "../lib/guest";
 import { portraitOf } from "../town/world";
 import { ProofChip } from "./HederaLog";
 
@@ -21,6 +22,8 @@ type Props = {
   asked: Asked | undefined;
   onAsked: (asked: Asked) => void;
   onClose: () => void;
+  /** The visitor's guest token, when this newcomer is theirs to whisper to. */
+  whisperToken: string | null;
 };
 
 const PROMPTS: Record<string, string> = {
@@ -33,7 +36,7 @@ const PROMPTS: Record<string, string> = {
 };
 
 export function ResidentPanel(props: Props) {
-  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose } = props;
+  const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
   // Newcomers have no ENS name of their own yet.
@@ -123,9 +126,51 @@ export function ResidentPanel(props: Props) {
         )}
       </section>
 
+      {whisperToken && <WhisperBox key={resident.id} name={resident.name} token={whisperToken} />}
       <AskBox resident={resident} price={price} onAsked={onAsked} />
       {asked && <AnswerCard asked={asked} />}
     </aside>
+  );
+}
+
+/** The visitor's private line to the newcomer they brought: they hear it as a voice nobody else hears. */
+function WhisperBox({ name, token }: { name: string; token: string }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const field = useId();
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setNote(null);
+    try {
+      await api("/guest/whisper", { method: "POST", token, body: { text } });
+      setNote({ ok: true, text: `${name} heard you. Nobody else did.` });
+      setText("");
+    } catch (error) {
+      setNote({ ok: false, text: error instanceof Error ? error.message : "The whisper did not go through." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="ask whisper" onSubmit={send} aria-busy={busy}>
+      <h3>
+        <label htmlFor={field}>Whisper to {name}</label>
+      </h3>
+      <textarea id={field} value={text} maxLength={160} rows={2} placeholder="Keep an eye on the bakery" disabled={busy} onChange={(e) => setText(e.target.value)} />
+      {note && (
+        <p className={note.ok ? "ask-hint" : "ask-error"} role={note.ok ? "status" : "alert"}>
+          {note.text}
+        </p>
+      )}
+      <p className="ask-hint">Only {name} hears it, as a voice in their head, and they may act on it. Once an hour.</p>
+      <button type="submit" className="ask-button" disabled={busy || text.trim().length < 3}>
+        {busy ? "Whispering" : "Whisper"}
+      </button>
+    </form>
   );
 }
 

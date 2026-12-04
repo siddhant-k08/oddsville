@@ -332,6 +332,19 @@ export class TownWorld {
   }
 
   setResidents(residents: Resident[]) {
+    // A newcomer who left town leaves the map too.
+    const present = new Set(residents.map((r) => r.id));
+    for (const [id, actor] of this.actors) {
+      if (present.has(id)) continue;
+      this.scene.remove(actor.root);
+      actor.mixer?.stopAllAction();
+      actor.pill.remove();
+      for (const bubble of this.bubbles.filter((b) => b.actor === actor)) {
+        bubble.el.remove();
+        this.bubbles.splice(this.bubbles.indexOf(bubble), 1);
+      }
+      this.actors.delete(id);
+    }
     for (const resident of residents) {
       const actor = this.actors.get(resident.id);
       if (!actor) {

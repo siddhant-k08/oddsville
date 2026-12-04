@@ -28,7 +28,14 @@ export const Resident = z.object({
   lastWorkHour: z.number().int(),
   /** A visitor's resident: who made them, how they look, when they came. */
   newcomer: z
-    .object({ by: z.string(), address: z.string(), look: z.string(), arrivedDay: z.number().int().min(1) })
+    .object({
+      by: z.string(),
+      address: z.string(),
+      look: z.string(),
+      arrivedDay: z.number().int().min(1),
+      /** Making room for someone newer: they walk to the city and leave. */
+      leaving: z.boolean().optional(),
+    })
     .optional(),
 });
 export type Resident = z.infer<typeof Resident>;
@@ -42,6 +49,8 @@ export const World = z.object({
   businesses: z.array(BusinessConfig.extend({ shifts: z.number().int().min(0) })),
   relationships: z.record(z.string(), RelationshipStatus),
   markets: z.array(Market),
+  /** Newcomers who left town. Their wallets still count on the leaderboard. */
+  departed: z.array(z.object({ id: ResidentId, name: z.string(), by: z.string() })).default([]),
 });
 export type World = z.infer<typeof World>;
 
@@ -88,5 +97,6 @@ export function createWorld(input: WorldConfig): World {
     businesses: config.businesses.map((business) => ({ ...business, shifts: 0 })),
     relationships,
     markets: [],
+    departed: [],
   };
 }

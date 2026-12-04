@@ -29,6 +29,8 @@ export const TownView = z.object({
   /** Pairs who are partners now: the only relationships that can still change. */
   partners: z.array(z.tuple([ResidentId, ResidentId])).optional(),
   markets: z.array(Market),
+  /** Newcomers who left town; their wallets stay on the leaderboard. */
+  departed: z.array(z.object({ id: ResidentId, name: z.string() })).optional(),
   /** YES price on each market's Uniswap pool, once it trades there. */
   prices: z.record(z.string(), Probability).optional(),
   /** Each market's pool: its YES token and v4 pool id, for links to the explorer. */

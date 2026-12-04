@@ -5,6 +5,7 @@ import type { WorldEvent, WorldEventType } from "@oddsville/shared";
 export const NEWSWORTHY: WorldEventType[] = [
   "resident_talked",
   "resident_arrived",
+  "resident_left",
   "relationship_changed",
   "business_status_changed",
   "market_opened",
@@ -23,6 +24,8 @@ export function newsLine(world: World, event: WorldEvent): string {
     switch (event.type) {
       case "resident_talked":
         return `${nameOf(event.residentId)} told ${nameOf(event.to)}: "${event.text}"`;
+      case "resident_left":
+        return `${event.name} left Oddsville for the city.`;
       case "resident_arrived":
         return `${event.name}, a new ${event.job.toLowerCase()}, moved to town.`;
       case "relationship_changed":

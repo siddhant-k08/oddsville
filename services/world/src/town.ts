@@ -9,6 +9,7 @@ import {
   newsLine,
   NEWSWORTHY,
   observe,
+  nudge,
   remember,
   townTurn,
   Usage,
@@ -254,6 +255,18 @@ export async function openTown(options: Options) {
     });
   }
 
+  /** A visitor's private word to their own newcomer: remembered as heard, and they think about it soon. */
+  function whisper(address: string, text: string): Promise<{ ok: true; residentId: string } | { ok: false; reason: string }> {
+    return exclusive(async () => {
+      const mine = world.residents.find((r) => r.newcomer?.address === address && !r.newcomer.leaving);
+      if (!mine) return { ok: false as const, reason: "You have no resident in town to whisper to." };
+      const id = mine.persona.id;
+      const heard = remember(minds, id, world.clock, `A voice only you can hear whispered: "${text}"`);
+      await commit(world, nudge(heard, id), []);
+      return { ok: true as const, residentId: id };
+    });
+  }
+
   async function step() {
     const decisions = pending;
     pending = {};
@@ -288,6 +301,7 @@ export async function openTown(options: Options) {
     step: () => exclusive(step),
     suggest,
     moveIn,
+    whisper,
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>

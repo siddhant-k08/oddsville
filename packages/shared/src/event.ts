@@ -28,6 +28,8 @@ export const WorldEvent = z.discriminatedUnion("type", [
     look: z.string().min(1),
     by: z.string().min(1).max(24),
   }),
+  // A newcomer who made room for someone newer reached the city and left town.
+  event("resident_left", { residentId: ResidentId, name: z.string().min(1).max(12), by: z.string().min(1).max(24) }),
   event("resident_moved", { residentId: ResidentId, from: LocationId, to: LocationId }),
   event("resident_talked", { residentId: ResidentId, to: ResidentId, location: LocationId, text: SpeechText }),
   event("resident_worked", { residentId: ResidentId, location: LocationId, earned: Amount }),

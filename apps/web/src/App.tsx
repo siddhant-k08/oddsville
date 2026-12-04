@@ -219,6 +219,7 @@ export function App() {
             asked={answers[resident.id]}
             onAsked={(asked) => setAnswers((all) => ({ ...all, [resident.id]: asked }))}
             onClose={close}
+            whisperToken={resident.by && guest.me && resident.by === guest.me.name ? guest.token : null}
           />
         </div>
       )}

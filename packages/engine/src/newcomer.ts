@@ -17,7 +17,8 @@ export type NewcomerInput = {
   address: string;
 };
 
-const newcomers = (world: World) => world.residents.filter((r) => r.newcomer);
+/** Newcomers who are staying; one on the way out no longer takes a room. */
+const newcomers = (world: World) => world.residents.filter((r) => r.newcomer && !r.newcomer.leaving);
 
 /** West or East Homes, whichever has fewer people living there. */
 export function homeFor(world: World): LocationId {
@@ -43,9 +44,21 @@ export function routineFor(home: LocationId, workplace: LocationId): RoutineStep
 /** Why a newcomer cannot move in now, or nothing. */
 export function moveInRefusal(world: World, id: string, name: string): string | undefined {
   const taken = world.residents.some((r) => r.persona.id === id || r.persona.name.toLowerCase() === name.toLowerCase());
-  if (taken) return `Someone called ${name} already lives in Oddsville.`;
-  if (newcomers(world).length >= MAX_NEWCOMERS) return `Oddsville has room for ${MAX_NEWCOMERS} newcomers and they are all here.`;
+  const gone = world.departed.some((d) => d.id === id);
+  if (taken || gone) return `Someone called ${name} already ${gone ? "lived" : "lives"} in Oddsville.`;
   return undefined;
+}
+
+/** A leaving newcomer walks one hop a tick to the city, then leaves town. */
+export function leaveTown(ctx: Context): void {
+  const { world } = ctx;
+  for (const resident of [...world.residents]) {
+    if (!resident.newcomer?.leaving || resident.location !== "city") continue;
+    world.residents = world.residents.filter((r) => r !== resident);
+    const { id, name } = resident.persona;
+    world.departed.push({ id, name, by: resident.newcomer.by });
+    emit(ctx, { type: "resident_left", residentId: id, name, by: resident.newcomer.by });
+  }
 }
 
 /** The newcomer arrives at home and starts living by the routine. */
@@ -55,6 +68,15 @@ export function addNewcomer(ctx: Context, input: NewcomerInput): void {
   if (refusal) throw new Error(refusal);
   const job = JOBS.find((j) => j.id === input.job);
   if (!job) throw new Error(`no job ${input.job}`);
+  // A full town makes room: the newcomer who came first heads for the city.
+  const staying = newcomers(world);
+  if (staying.length >= MAX_NEWCOMERS) {
+    const oldest = staying[0];
+    if (oldest?.newcomer) {
+      oldest.newcomer.leaving = true;
+      delete oldest.errand;
+    }
+  }
   const home = homeFor(world);
   const persona = Persona.parse({
     id: input.id,

@@ -78,12 +78,13 @@ let clock = 1_000_000;
 const recorded: unknown[] = [];
 let suggested: Market[] = [];
 const moved: { name: string; by: string }[] = [];
+const whispered: { address: string; text: string }[] = [];
 const added: string[] = [];
 const desk = () =>
   createGuestDesk({
     db: scratch.db,
     venue: fakeVenue(scratch.db),
-    town: { view: () => ({ clock: { tick: 1, day: 1, minute: 400 }, residents, businesses: [], markets: [market("m-1"), market("m-2", "closed"), ...suggested] }),
+    town: { view: () => ({ clock: { tick: 1, day: 1, minute: 400 }, residents: [...residents, ...moved.map((m) => ({ id: m.name.toLowerCase(), name: m.name, job: "Barista", location: "cafe" as const, money: 60, by: m.by }))], businesses: [], markets: [market("m-1"), market("m-2", "closed"), ...suggested] }),
       recordVisitorTrade: async (t) => {
         recorded.push(t);
         return [];
@@ -91,6 +92,10 @@ const desk = () =>
       moveIn: async (request, by) => {
         moved.push({ name: request.name, by: by.name });
         return request.name === "Mara" ? { ok: false, reason: "Someone called Mara already lives in Oddsville." } : { ok: true, residentId: request.name.toLowerCase(), written: true };
+      },
+      whisper: async (address, text) => {
+        whispered.push({ address, text });
+        return { ok: true, residentId: "ada" };
       },
       // The town's own checks are tested in the engine; here a location question opens, a bakery one is refused.
       suggest: async (s, by) => {
@@ -117,6 +122,7 @@ describe("guest desk", () => {
     recorded.length = 0;
     suggested = [];
     moved.length = 0;
+    whispered.length = 0;
     added.length = 0;
     clock = 1_000_000;
   });
@@ -170,6 +176,19 @@ describe("guest desk", () => {
     expect(moved).toEqual([{ name: "Ada", by: "Sid" }]);
     expect(added).toEqual(["ada"]);
     await refused(guests.moveIn(token(1), { ...request, name: "Mara" }), 409);
+  });
+
+  it("lets a guest whisper to their own newcomer once an hour, in one clean line", async () => {
+    const guests = desk();
+    await guests.claim(token(1), "Sid", "1.1.1.1");
+    await refused(guests.whisper(token(1), "Buy YES on the bakery"), 409);
+    await guests.moveIn(token(1), { name: "Ada", job: "barista", personality: "Quiet and watchful", look: "character-male-a" });
+    await refused(guests.whisper(token(1), "hi"), 400);
+    expect(await guests.whisper(token(1), 'Buy "YES" on\nthe bakery')).toEqual({ residentId: "ada" });
+    expect(whispered).toEqual([{ address: `0x${token(1).slice(0, 40)}`, text: "Buy YES on the bakery" }]);
+    await refused(guests.whisper(token(1), "And sell later"), 429);
+    clock += 60 * 60 * 1000;
+    await guests.whisper(token(1), "And sell later");
   });
 
   it("gives YES shares for the first NO bet on a market, and only once", async () => {

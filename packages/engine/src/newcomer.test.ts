@@ -38,11 +38,32 @@ describe("newcomers", () => {
     expect(homes).toEqual(["west_homes", "east_homes", "west_homes"]);
   });
 
-  it("refuses a taken name and a fifth newcomer", () => {
+  it("refuses a taken name", () => {
     expect(() => moveIn(fresh(), newcomer("mara"))).toThrow(/already lives/);
+  });
+
+  it("make room for a fifth: the first newcomer walks to the city, leaves, and is remembered", () => {
     let world: World = fresh();
-    for (const id of ["ada", "bo", "cy", "di"]) world = moveIn(world, newcomer(id)).world;
-    expect(() => moveIn(world, newcomer("ed"))).toThrow(/room for 4/);
+    for (const id of ["ada", "bo", "cy", "di", "ed"]) world = moveIn(world, newcomer(id)).world;
+    expect(resident(world, "ada").newcomer?.leaving).toBe(true);
+    expect(world.residents.filter((r) => r.newcomer && !r.newcomer.leaving)).toHaveLength(4);
+
+    const events: WorldEvent[] = [];
+    const seen: string[] = [];
+    for (let i = 0; i < 12 && world.residents.some((r) => r.persona.id === "ada"); i++) {
+      const result = tick(world, { ada: { type: "move", to: "park" } });
+      world = result.world;
+      events.push(...result.events);
+      const ada = world.residents.find((r) => r.persona.id === "ada");
+      if (ada) seen.push(ada.location);
+    }
+    // One hop at a time, whatever the model asked for, and gone once in the city.
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen).not.toContain("park");
+    expect(world.residents.some((r) => r.persona.id === "ada")).toBe(false);
+    expect(world.departed).toEqual([{ id: "ada", name: "Ada", by: "Sid" }]);
+    expect(events).toContainEqual(expect.objectContaining({ type: "resident_left", residentId: "ada", name: "Ada" }));
+    expect(() => moveIn(world, newcomer("ada"))).toThrow(/already lived/);
   });
 
   it("then live like anyone else: they walk to work when the day starts", () => {

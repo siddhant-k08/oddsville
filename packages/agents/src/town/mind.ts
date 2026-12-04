@@ -83,6 +83,8 @@ function notices(world: World, event: WorldEvent): Notice[] {
         { id: event.residentId, text: `You just moved into ${place} in Oddsville. You know nobody yet.`, urgent: true },
       ];
     }
+    case "resident_left":
+      return everyone(`${event.name} packed up and left Oddsville for the city.`);
     case "resident_moved":
     case "resident_worked":
     case "market_closed":

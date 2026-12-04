@@ -49,6 +49,11 @@ export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
     if (!request.success) throw new Refusal(400, "Send a name, a job, a one-line personality and a look.");
     return c.json(await desk.moveIn(tokenOf(c), request.data));
   });
+  app.post("/guest/whisper", async (c) => {
+    const { text } = await body(c);
+    if (typeof text !== "string") throw new Refusal(400, "Send the text to whisper.");
+    return c.json(await desk.whisper(tokenOf(c), text));
+  });
   app.get("/quote", async (c) => {
     const side = Side.safeParse(c.req.query("side"));
     const amount = Number(c.req.query("amount"));

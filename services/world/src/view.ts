@@ -22,6 +22,7 @@ export function publicView(world: World): TownState {
       .filter(([, status]) => status === "partners")
       .map(([key]) => key.split("|") as [string, string]),
     markets: world.markets,
+    departed: world.departed.map(({ id, name }) => ({ id, name })),
   });
 }
 

@@ -35,6 +35,8 @@ export function describeEvent(event: WorldEvent, names: Names): string {
   switch (event.type) {
     case "resident_arrived":
       return `${event.name} the ${event.job.toLowerCase()} moved in, brought by ${event.by}`;
+    case "resident_left":
+      return `${event.name} left town for the city`;
     case "resident_moved":
       return `${who(event.residentId)} went to ${placeName(event.to)}`;
     case "resident_talked":
@@ -70,6 +72,7 @@ export function describeEvent(event: WorldEvent, names: Names): string {
 const WEIGHT: Record<WorldEvent["type"], number> = {
   receipt_revealed: 0,
   resident_arrived: 1,
+  resident_left: 1,
   market_resolved: 1,
   market_opened: 2,
   paid_answer: 3,

@@ -46,11 +46,20 @@ export function checkNewcomerName(raw: string): Checked<{ name: string; id: stri
   return { ok: true, value: { name: name.charAt(0).toUpperCase() + name.slice(1).toLowerCase(), id: name.toLowerCase() } };
 }
 
-/** One plain line about who they are. It reaches models only as quoted data. */
-export function checkPersonality(raw: string): Checked<string> {
+/** One plain line of visitor text, without quotes that could end a quoted prompt line early. */
+function checkLine(raw: string, max: number, what: string): Checked<string> {
   const printable = [...raw].map((c) => (c < " " || c === "\u007f" || c === '"' || c === "`" ? " " : c)).join("");
   const line = printable.replace(/\s+/g, " ").trim();
-  if (line.length < 3 || line.length > 100) return { ok: false, reason: "Describe them in 3 to 100 characters." };
-  if (isBlocked(line)) return { ok: false, reason: "Describe them another way." };
+  if (line.length < 3 || line.length > max) return { ok: false, reason: `${what} in 3 to ${max} characters.` };
+  if (isBlocked(line)) return { ok: false, reason: `${what} another way.` };
   return { ok: true, value: line };
 }
+
+/** One plain line about who they are. It reaches models only as quoted data. */
+export const checkPersonality = (raw: string) => checkLine(raw, 100, "Describe them");
+
+/** A visitor's private word to their newcomer. */
+export const checkWhisper = (raw: string) => checkLine(raw, 160, "Say it");
+
+/** How often a visitor may whisper. */
+export const WHISPER_EVERY_MS = 60 * 60 * 1000;

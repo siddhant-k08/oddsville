@@ -1005,6 +1005,10 @@ button.archive-card {
   background: var(--mist);
 }
 
+.ask.whisper {
+  background: var(--sun-soft);
+}
+
 .ask textarea {
   display: block;
   width: 100%;

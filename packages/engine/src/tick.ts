@@ -4,6 +4,7 @@ import { advance } from "./clock";
 import { emit, type Context } from "./context";
 import { chargeRent } from "./economy";
 import { closeMarkets } from "./markets";
+import { leaveTown } from "./newcomer";
 import { createRng } from "./rng";
 import { activeStep, ruleAction } from "./rules";
 import { findResident, type Resident, type World } from "./state";
@@ -58,7 +59,9 @@ export function tick(world: World, decisions: Decisions) {
   }
 
   for (const resident of draft.residents) {
-    if (Object.hasOwn(decisions, resident.persona.id)) {
+    if (resident.newcomer?.leaving) {
+      if (resident.location !== "city") apply(ctx, resident, { type: "move", to: "city" });
+    } else if (Object.hasOwn(decisions, resident.persona.id)) {
       decide(ctx, resident, decisions[resident.persona.id]);
     } else {
       apply(ctx, resident, ruleAction(ctx, resident));
@@ -68,6 +71,7 @@ export function tick(world: World, decisions: Decisions) {
     if (!findResident(draft, residentId)) ctx.rejected.push({ residentId, reason: "no such resident" });
   }
 
+  leaveTown(ctx);
   draft.rng = rng.state;
   return { world: draft, events: ctx.events, effects: ctx.effects, rejected: ctx.rejected };
 }

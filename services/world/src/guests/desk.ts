@@ -10,7 +10,7 @@ import {
   touchClaim,
   type Db,
 } from "@oddsville/db";
-import { checkName, guestName, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
+import { checkName, checkWhisper, guestName, WHISPER_EVERY_MS, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
 import { etherscanTx, GUEST_DOLLARS, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
 import type { Town } from "../town";
 import { createRateLimit } from "../ask/limit";
@@ -39,7 +39,7 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 type Options = {
   db: Db;
   venue: Venue;
-  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn">;
+  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper">;
   log: (message: string) => void;
   now?: () => number;
 };
@@ -51,6 +51,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
   const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
   const suggestions = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   const suggesting = new Set<string>();
+  const whispers = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: WHISPER_EVERY_MS, now });
   const arrivals = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   let board: { at: number; rows: Standing[] } | undefined;
 
@@ -73,7 +74,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
     if (board && now() - board.at < BOARD_MS) return board.rows;
     const view = town.view();
     const players: Player[] = [
-      ...view.residents.map((r) => ({ address: venue.residentAddress(r.id), name: r.name, kind: "resident" as const })),
+      ...[...view.residents, ...(view.departed ?? [])].map((r) => ({ address: venue.residentAddress(r.id), name: r.name, kind: "resident" as const })),
       ...(await listGuests(db)).map((g) => ({ address: g.address, name: g.name, kind: "visitor" as const })),
     ];
     const held = await venue.holdings(players.map((p) => p.address as `0x${string}`));
@@ -215,6 +216,18 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
       } finally {
         suggesting.delete(guest.address);
       }
+    },
+
+    /** A private line to the guest's newcomer, once an hour. Nobody else sees it. */
+    async whisper(token: string, raw: string) {
+      const guest = await guestOf(token);
+      const text = checkWhisper(raw);
+      if (!text.ok) throw new Refusal(400, text.reason);
+      if (!town.view().residents.some((r) => r.by === guest.name)) throw new Refusal(409, "You have no resident in town to whisper to.");
+      if (!whispers(guest.address)) throw new Refusal(429, "You can whisper once an hour.");
+      const result = await town.whisper(guest.address, text.value);
+      if (!result.ok) throw new Refusal(409, result.reason);
+      return { residentId: result.residentId };
     },
 
     async quote(marketId: string, side: Side, amount: number) {

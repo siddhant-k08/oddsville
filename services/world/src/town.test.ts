@@ -145,6 +145,22 @@ describe("town", () => {
     expect(again.view().residents.map((r) => r.id)).toContain("ada");
   });
 
+  it("keeps a whisper private to the newcomer and has them think about it", async () => {
+    const by = { name: "Sid", address: `0x${"a".repeat(40)}` };
+    const fake = fakeBrain();
+    const town = await open(fake);
+    expect(await town.whisper(by.address, "Bet on the bakery")).toMatchObject({ ok: false });
+    await town.moveIn({ name: "Ada", job: "barista", personality: "Quiet and watchful", look: "character-male-a" }, by);
+    expect(await town.whisper(by.address, "Bet on the bakery")).toEqual({ ok: true, residentId: "ada" });
+    await steps(town, TO_SEVEN + 7);
+    const asked = fake.provider.requests.filter((r) => r.prompt.includes("Bet on the bakery"));
+    expect(asked.length).toBeGreaterThan(0);
+    // Nobody else hears it, and the public view and log never show it.
+    expect(asked.every((r) => r.prompt.split("## ").filter((block) => block.includes("Bet on the bakery")).every((b) => b.startsWith("ada:")))).toBe(true);
+    expect(JSON.stringify(town.view())).not.toContain("Bet on the bakery");
+    expect(JSON.stringify((await readEvents(scratch.db)).map((s) => s.event))).not.toContain("Bet on the bakery");
+  });
+
   it("shows nothing private", async () => {
     const view = JSON.stringify((await open()).view());
     for (const secret of ["miller", "secrets", "goals", "routine"]) expect(view).not.toContain(secret);
