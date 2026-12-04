@@ -14,7 +14,14 @@ export const Deployment = z.object({
   residents: z
     .record(
       z.string(),
-      z.object({ wallet: Address, resolver: Address.optional(), subname: z.boolean().default(false), granted: z.boolean().default(false) }),
+      z.object({
+        wallet: Address,
+        resolver: Address.optional(),
+        subname: z.boolean().default(false),
+        granted: z.boolean().default(false),
+        /** A newcomer who left town: their records say so and are no longer kept. */
+        movedAway: z.boolean().optional(),
+      }),
     )
     .default({}),
 });

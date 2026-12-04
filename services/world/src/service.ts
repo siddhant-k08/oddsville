@@ -1,7 +1,7 @@
 import { addGift, addProofLink, closingConsensus, hasGifts, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
-import { createKeeper, ensProfile, etherscanTx, type Keeper, type RecordStore } from "@oddsville/ens";
+import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
 import type { Venue } from "@oddsville/uniswap";
 import {
   assetDecimals,
@@ -64,7 +64,17 @@ type Options = {
   /** Turns the Gazette on. */
   gazette?: Scenario;
   /** Residents' records on ENS. They think with the odds read from there. */
-  ens?: { store: RecordStore; parent: string; writes: boolean; perHour: number; everyMs?: number };
+  ens?: {
+    store: RecordStore;
+    parent: string;
+    writes: boolean;
+    perHour: number;
+    everyMs?: number;
+    /** Whether a resident has a name with records yet. Newcomers get theirs a few minutes after moving in. */
+    hasName: (residentId: string) => boolean;
+    /** Names newcomers at runtime; only where this town writes to ENS. */
+    namer?: Namer;
+  };
   /** Paid questions. Left out, the town runs without them. */
   ask?: AskOptions;
   /** The built web app, served from the same address. */
@@ -80,7 +90,13 @@ const describeError = (error: unknown) => (error instanceof Error ? error.messag
 export async function startService(options: Options) {
   const { db, config, brain, submit, topics, port, tickMs, drainMs = 3000, gazette, ens, ask, web, uniswap, log } = options;
   // News that arrives between ticks is pushed out like a tick.
-  const publish = (events: WorldEvent[]) => server.broadcast({ type: "tick", view: view(), events });
+  const publish = (events: WorldEvent[]) => {
+    server.broadcast({ type: "tick", view: view(), events });
+    for (const event of events) {
+      if (event.type === "resident_arrived") void ens?.namer?.name(event.residentId, event.name, event.job);
+      if (event.type === "resident_left") void ens?.namer?.moveAway(event.residentId, event.name);
+    }
+  };
   let keeper: Keeper | undefined;
   const odds = () => keeper?.odds() ?? {};
   const venue = uniswap?.venue;
@@ -113,7 +129,7 @@ export async function startService(options: Options) {
   if (ens) {
     keeper = createKeeper({
       store: ens.store,
-      facts: town.facts,
+      facts: async () => (await town.facts()).filter((f) => ens.hasName(f.residentId)),
       perHour: ens.perHour,
       log,
       onWrite: (_residentId, hash) => addProofLink(db, { feature: "ens_record", network: "sepolia", ref: hash, url: etherscanTx(hash) }),
@@ -128,6 +144,8 @@ export async function startService(options: Options) {
   const stats = { ticks: 0, tickErrors: 0, lastTickAt: startedAt, hcs: { sent: 0, failures: 0 } };
   // The clock slows down when the day's model quota is nearly spent.
   const interval = () => tickMs * town.status().llm.slowdown;
+  // Newcomers whose names were not finished before a restart get them now.
+  for (const r of town.view().residents) if (r.by && !ens?.hasName(r.id)) void ens?.namer?.name(r.id, r.name, r.job);
   // Newcomers from before a restart trade too.
   for (const { id } of town.view().residents) venue?.addResident(id);
   // The leaderboard opens with everyone level: whatever residents already hold counts as given.
@@ -200,7 +218,7 @@ export async function startService(options: Options) {
         writes,
         residents: town.view().residents.map(({ id }) => {
           const name = `${id}.${parent}`;
-          return { id, name, profile: ensProfile(name), records: keeper?.records(id) ?? {} };
+          return { id, name, named: ens?.hasName(id) ?? false, profile: ensProfile(name), records: keeper?.records(id) ?? {} };
         }),
       }),
     );
@@ -254,7 +272,7 @@ export async function startService(options: Options) {
       const { events, rejected } = await town.step();
       stats.ticks++;
       stats.lastTickAt = Date.now();
-      server.broadcast({ type: "tick", view: view(), events });
+      publish(events);
       const { day, minute } = town.view().clock;
       const time = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
       const refusals = rejected.map((r) => `${r.residentId}: ${r.reason}`).join("; ");

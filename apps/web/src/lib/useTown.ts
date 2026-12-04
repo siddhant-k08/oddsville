@@ -72,7 +72,7 @@ export function useTown(onEvents: (events: WorldEvent[]) => void): TownState {
   return state;
 }
 
-export type EnsResident = { id: string; name: string; profile: string; records: Record<string, string> };
+export type EnsResident = { id: string; name: string; named?: boolean; profile: string; records: Record<string, string> };
 
 /** Residents' live ENS records, read again every minute. */
 export function useEns(enabled: boolean): Map<string, EnsResident> {

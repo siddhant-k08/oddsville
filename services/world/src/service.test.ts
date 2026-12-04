@@ -54,7 +54,7 @@ beforeAll(async () => {
     tickMs: 10,
     drainMs: 10,
     log: () => {},
-    ens: { store, parent: "oddsville.eth", writes: true, perHour: 100, everyMs: 10 },
+    ens: { store, parent: "oddsville.eth", writes: true, perHour: 100, everyMs: 10, hasName: () => true },
     uniswap: { venue, contracts: { odd: "0xodd", hook: "0xhook" }, everyMs: 10 },
     ask: {
       scenario: heroScenario().scenario,

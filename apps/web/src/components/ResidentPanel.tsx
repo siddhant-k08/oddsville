@@ -39,8 +39,8 @@ export function ResidentPanel(props: Props) {
   const { resident, names, markets, prices, talks, ens, ensParent, price, asked, onAsked, onClose, whisperToken } = props;
   const about = marketsAbout(markets, resident.id);
   const heard = overheard(talks, resident.id);
-  // Newcomers have no ENS name of their own yet.
-  const ensName = ensParent && !resident.by ? `${resident.id}.${ensParent}` : null;
+  // A newcomer's ENS name takes a few minutes after they move in.
+  const ensName = ensParent && (!resident.by || ens?.named) ? `${resident.id}.${ensParent}` : null;
   const record = (key: string) => ens?.records[`oddsville.${key}`];
 
   useEffect(() => {

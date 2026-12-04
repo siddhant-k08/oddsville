@@ -1,6 +1,7 @@
 import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, loadState, openDb, saveState } from "@oddsville/db";
-import { asKey, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
+import { asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
+import { z } from "zod";
 import { createVenue, loadDeployment as loadPoolContracts } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hederaClient, hederaConfig, hederaSubmit, readBalances, requireTopics } from "@oddsville/hedera";
@@ -80,13 +81,48 @@ function paidQuestions(): AskOptions | undefined {
 }
 const ask = paidQuestions();
 
-function records() {
+const NEWCOMER_NAMES = "ens.newcomers";
+
+async function records() {
   const settings = ensConfig(process.env, loadDeployment());
   if (!settings) return undefined;
-  const { parent } = settings.deployment;
-  return { store: ensStore(settings), parent, writes: settings.signers !== undefined, perHour: WRITES_PER_HOUR };
+  const { deployment, signers } = settings;
+  // Newcomers' names are made at runtime, so they live in the database, not in deployment.sepolia.json.
+  const named = z.record(z.string(), Deployment.shape.residents.unwrap().valueType).parse((await loadState(database.db, NEWCOMER_NAMES)) ?? {});
+  for (const [id, entry] of Object.entries(named)) deployment.residents[id] ??= entry;
+  const save = async (id: string, entry: (typeof named)[string]) => {
+    named[id] = entry;
+    await saveState(database.db, NEWCOMER_NAMES, named);
+  };
+  const namer = signers
+    ? createNamer({
+        rpcUrl: settings.rpcUrl,
+        deployment,
+        seed: signers.seed,
+        townKey: signers.townKey,
+        publicUrl: process.env.ENS_PUBLIC_URL || "https://oddsville-world.onrender.com",
+        payTo: process.env.X402_PAY_TO ?? "",
+        save,
+        onProof: async (feature, hash) => {
+          await addProofLink(database.db, { feature, network: "sepolia", ref: hash, url: etherscanTx(hash) });
+        },
+        log,
+      })
+    : undefined;
+  const hasName = (id: string) => {
+    const entry = deployment.residents[id];
+    return Boolean(entry?.granted && !entry.movedAway);
+  };
+  return {
+    store: ensStore(settings),
+    parent: deployment.parent,
+    writes: signers !== undefined,
+    perHour: WRITES_PER_HOUR,
+    hasName,
+    ...(namer ? { namer } : {}),
+  };
 }
-const ens = records();
+const ens = await records();
 
 /** Markets on Uniswap v4. Only the deployed town writes there, like ENS. */
 async function markets() {
