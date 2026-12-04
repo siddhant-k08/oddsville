@@ -144,6 +144,27 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
 
     me,
 
+    /**
+     * Test gas and ODD for an outside agent's own Sepolia wallet, once a day. It joins the leaderboard and the list
+     * of holders paid out at settlement, like a visitor.
+     */
+    async fundBot(address: string, ip: string) {
+      const owner = address.toLowerCase();
+      const known = await findGuest(db, owner);
+      if (known && now() - known.lastClaimAt.getTime() < DAY_MS) throw new Refusal(429, "That wallet was funded within the last day.");
+      if (!known) {
+        if ((await guestsFromIp(db, ip, new Date(now() - DAY_MS))) >= WALLETS_PER_IP_PER_DAY || !claims(ip)) {
+          throw new Refusal(429, "This network has funded enough wallets for today.");
+        }
+        await insertGuest(db, { address: owner, name: `Bot ${owner.slice(2, 6)}`, ip });
+      } else if (!claims(ip)) throw new Refusal(429, "This network has funded enough wallets for today.");
+      await touchClaim(db, owner, new Date(now()));
+      await venue.fundWallet(owner as `0x${string}`, GUEST_DOLLARS);
+      board = undefined;
+      log(`bots: funded ${owner}`);
+      return { address: owner, dollars: tokens(GUEST_DOLLARS) };
+    },
+
     async rename(token: string, rawName: string) {
       const guest = await guestOf(token);
       const checked = checkName(rawName);

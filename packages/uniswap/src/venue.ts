@@ -355,6 +355,11 @@ export async function createVenue(options: Options) {
         await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
       }
     },
+    /** Test gas and dollars for an outside agent's own wallet; counted as given, so it is not trading profit. */
+    fundWallet: async (owner: Address, dollars: bigint) => {
+      await topUpGas(owner);
+      await mint(deployment.odd, owner, dollars, "odd");
+    },
     /** Mints dollars to any wallet as a refund the town owes; counted as given, so it is not trading profit. */
     refund: async (owner: Address, dollars: bigint): Promise<Hex> => {
       const receipt = await confirm(town, () => townWallet.writeContract({ address: deployment.odd, abi: tokenAbi, functionName: "mint", args: [owner, dollars] }), "refund");

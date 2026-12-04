@@ -5,6 +5,7 @@ import { visitorOf } from "../ask/demo";
 import { Refusal, type GuestDesk } from "./desk";
 
 const Token = z.string().regex(/^[0-9a-f]{64}$/);
+const BotFund = z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) });
 const Bet = z.object({ marketId: z.string().min(1).max(40), side: Side, amount: z.number() });
 
 const tokenOf = (c: Context) => {
@@ -23,6 +24,11 @@ export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
   });
   const body = async (c: Context) => (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
+  app.post("/bot/fund", async (c) => {
+    const body = BotFund.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "send {\"address\": \"0x...\"}" }, 400);
+    return c.json(await desk.fundBot(body.data.address, visitorOf(c)));
+  });
   app.post("/guest/claim", async (c) => {
     const { name } = await body(c);
     return c.json(await desk.claim(tokenOf(c), typeof name === "string" ? name : undefined, visitorOf(c)));

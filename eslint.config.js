@@ -7,7 +7,7 @@ export default tseslint.config(
   tseslint.configs.strict,
   {
     files: ["examples/**/*.mjs"],
-    languageOptions: { globals: { console: "readonly", process: "readonly", fetch: "readonly", AbortSignal: "readonly" } },
+    languageOptions: { globals: { console: "readonly", process: "readonly", fetch: "readonly", AbortSignal: "readonly", URL: "readonly" } },
   },
   {
     rules: {

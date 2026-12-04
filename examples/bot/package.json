@@ -1,0 +1,17 @@
+{
+  "name": "oddsville-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "look": "node --env-file-if-exists=.env bot.mjs --look",
+    "bet": "node --env-file-if-exists=.env bot.mjs"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "2.90.1",
+    "@x402/core": "2.33.0",
+    "@x402/fetch": "2.33.0",
+    "@x402/hedera": "2.33.0",
+    "viem": "2.58.8"
+  }
+}

@@ -5,3 +5,4 @@ export * from "./records";
 export * from "./chain";
 export * from "./deployment";
 export * from "./namer";
+export * from "./directory";

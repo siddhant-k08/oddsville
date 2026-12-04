@@ -2,7 +2,7 @@ import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, listGuests, loadState, openDb, saveState } from "@oddsville/db";
 import { agentKey, asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
-import { createHederaMarkets, createVenue, loadDeployment as loadPoolContracts, loadHederaDeployment, spaceSeed, walletSpace } from "@oddsville/uniswap";
+import { createHederaMarkets, createVenue, loadDeployment as loadPoolContracts, loadHederaDeployment, SEPOLIA_V4, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
 import { hashscanTransaction, hederaClient, hederaConfig, hederaSubmit, loadResidentAccounts, readBalances, requireTopics, sendFromResident } from "@oddsville/hedera";
 import { HTTPFacilitatorClient } from "@x402/core/server";
@@ -162,7 +162,7 @@ async function markets() {
     onGift: (gift) => addGift(database.db, gift),
     holders: async () => (await listGuests(database.db)).map((g) => g.address as `0x${string}`),
   });
-  return { venue, contracts: { odd, hook, book } };
+  return { venue, contracts: { odd, hook, book, swapRouter: SEPOLIA_V4.swapRouter } };
 }
 const uniswap = await markets();
 

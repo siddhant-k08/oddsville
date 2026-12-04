@@ -46,6 +46,10 @@ function fakeVenue(db: Db) {
       add(addressOf(token), "odd", dollars);
       await addGift(db, { owner: addressOf(token), asset: "odd", amount: dollars });
     },
+    async fundWallet(owner: string, dollars: bigint) {
+      add(owner, "odd", dollars);
+      await addGift(db, { owner, asset: "odd", amount: dollars });
+    },
     async holdings(owners: string[]) {
       return new Map(owners.map((o) => [o.toLowerCase(), new Map(balances.get(o.toLowerCase()) ?? [])]));
     },
@@ -186,6 +190,16 @@ describe("guest desk", () => {
     await refused(guests.whisper(token(1), "And sell later"), 429);
     clock += 60 * 60 * 1000;
     await guests.whisper(token(1), "And sell later");
+  });
+
+  it("funds an outside agent's wallet once a day and lists it on the leaderboard", async () => {
+    const guests = desk();
+    const bot = `0x${"B".repeat(40)}`;
+    expect(await guests.fundBot(bot, "9.9.9.9")).toEqual({ address: bot.toLowerCase(), dollars: 100 });
+    await refused(guests.fundBot(bot, "9.9.9.9"), 429);
+    expect((await guests.leaderboard(undefined)).top.map((r) => r.name)).toContain("Bot bbbb");
+    clock += 24 * 60 * 60 * 1000;
+    await guests.fundBot(bot, "9.9.9.9");
   });
 
   it("pays for NO bets in ODD and shows the NO shares held", async () => {

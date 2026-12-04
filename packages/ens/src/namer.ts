@@ -16,6 +16,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { ALL_ROLES, factoryAbi, registryAbi, resolverAbi, SEPOLIA_ENS } from "./contracts";
 import type { Deployment } from "./deployment";
+import { directoryCall } from "./directory";
 import { agentKey, dnsName, textSetter } from "./names";
 import { OWN_KEYS } from "./records";
 
@@ -63,6 +64,11 @@ export function createNamer({ rpcUrl, deployment, seed, townKey, publicUrl, payT
     return result;
   }
 
+  /** Keeps the list of agents on the town's own name current. */
+  async function publishDirectory() {
+    if (deployment.parentResolver) await send("ens_record", deployment.parentResolver, resolverAbi, "multicall", [[directoryCall(deployment)]]);
+  }
+
   async function name(residentId: string, display: string, job: string) {
     const registry = deployment.userRegistry;
     if (!registry) throw new Error("the town has no ENS registry");
@@ -105,6 +111,7 @@ export function createNamer({ rpcUrl, deployment, seed, townKey, publicUrl, payT
       entry.granted = true;
       await save(residentId, entry);
     }
+    await publishDirectory();
     log(`ens: ${fullName} is ready`);
   }
 
@@ -127,6 +134,7 @@ export function createNamer({ rpcUrl, deployment, seed, townKey, publicUrl, payT
     await send("ens_record", entry.resolver, resolverAbi, "multicall", [calls]);
     entry.movedAway = true;
     await save(residentId, entry);
+    await publishDirectory();
     log(`ens: ${residentId}.${deployment.parent} marked as moved away`);
   }
 

@@ -104,7 +104,7 @@ type Options = {
   /** Markets as Uniswap v4 pools. Residents trade there and the pool price is the town's odds. */
   /** The town's markets on Hedera's EVM, which the broker trades. */
   defi?: { markets: HederaMarkets; contracts: { odd: string; book: string; pool: string }; buyTips: boolean; everyMs?: number };
-  uniswap?: { venue: Venue; contracts: { odd: string; hook: string }; everyMs?: number };
+  uniswap?: { venue: Venue; contracts: { odd: string; hook: string; book?: string; swapRouter?: string }; everyMs?: number };
   log: (message: string) => void;
 };
 
