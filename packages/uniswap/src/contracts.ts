@@ -1,4 +1,4 @@
-import { encodeAbiParameters, keccak256, parseAbi, type Address, type Hex } from "viem";
+import { encodeAbiParameters, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
 import artifacts from "./artifacts.json" with { type: "json" };
 
 /**
@@ -30,6 +30,7 @@ export const erc20Abi = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
   "function allowance(address owner, address spender) view returns (uint256)",
   "function balanceOf(address owner) view returns (uint256)",
+  "function transfer(address to, uint256 amount) returns (bool)",
 ]);
 /** How a hook's revert arrives from the PoolManager (ERC-7751), and what our hook says inside it. */
 export const revertAbi = parseAbi([
@@ -41,8 +42,31 @@ export const revertAbi = parseAbi([
 export const townToken = artifacts.TownToken as { abi: readonly unknown[]; bytecode: Hex };
 export const hookArtifact = artifacts.OddsvilleHook as { abi: readonly unknown[]; bytecode: Hex };
 export const tokenAbi = parseAbi(["constructor(string name, string symbol, address town)", "function mint(address to, uint256 amount)"]);
+export const bookArtifact = artifacts.MarketBook as { abi: readonly unknown[]; bytecode: Hex };
+/** MarketBook outcomes, in the contract's enum order. */
+export const OUTCOME = { open: 0, yes: 1, no: 2, void: 3 } as const;
+export const bookAbi = parseAbi([
+  "constructor(address odd, address town)",
+  "function create(bytes32 marketId, string name) returns (address yes, address no)",
+  "function split(bytes32 marketId, uint256 amount)",
+  "function merge(bytes32 marketId, uint256 amount)",
+  "function settle(bytes32 marketId, uint8 outcome, string hederaRef)",
+  "function redeem(bytes32 marketId, address account) returns (uint256 paid)",
+  "function payout(bytes32 marketId, address account) view returns (uint256)",
+  "function outcomeOf(bytes32 marketId) view returns (uint8)",
+  "function markets(bytes32 marketId) view returns (address yes, address no, uint8 outcome)",
+  "event MarketCreated(bytes32 indexed marketId, string name, address yes, address no)",
+  "event Settled(bytes32 indexed marketId, uint8 outcome, string hederaRef)",
+  "event Redeemed(bytes32 indexed marketId, address indexed account, uint256 payout)",
+  "error UnknownMarket(bytes32 marketId)",
+  "error MarketExists(bytes32 marketId)",
+  "error AlreadySettled(bytes32 marketId)",
+  "error NotSettled(bytes32 marketId)",
+]);
+/** The book's id for a town market: the hash of its town id, e.g. "m-12". */
+export const bookIdOf = (marketId: string): Hex => keccak256(toHex(marketId));
 export const hookAbi = parseAbi([
-  "constructor(address poolManager, address town)",
+  "constructor(address poolManager, address town, address book)",
   `function close(${KEY} key, string hederaRef)`,
   "function closed(bytes32 poolId) view returns (bool)",
   "event MarketShut(bytes32 indexed poolId, string hederaRef)",

@@ -8,10 +8,17 @@ import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
 import {BeforeSwapDelta, BeforeSwapDeltaLibrary} from "@uniswap/v4-core/src/types/BeforeSwapDelta.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
+import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
+
+/// @notice The part of the MarketBook the hook reads.
+interface IMarketBook {
+    function tradable(address token) external view returns (bool);
+}
 
 /// @title OddsvilleHook
 /// @notice Guards the town's prediction market pools. Only the town opens pools with this hook, and once the
-/// town closes a market (after its closing event reaches consensus on Hedera) every swap in it reverts.
+/// town closes a market (after its closing event reaches consensus on Hedera) every swap in it reverts. Swaps also
+/// revert as soon as the MarketBook settles the market behind either side of the pool.
 contract OddsvilleHook is IHooks {
     using PoolIdLibrary for PoolKey;
 
@@ -25,11 +32,13 @@ contract OddsvilleHook is IHooks {
 
     IPoolManager public immutable poolManager;
     address public immutable town;
+    IMarketBook public immutable book;
     mapping(PoolId => bool) public closed;
 
-    constructor(IPoolManager _poolManager, address _town) {
+    constructor(IPoolManager _poolManager, address _town, IMarketBook _book) {
         poolManager = _poolManager;
         town = _town;
+        book = _book;
         Hooks.validateHookPermissions(IHooks(address(this)), permissions());
     }
 
@@ -77,7 +86,9 @@ contract OddsvilleHook is IHooks {
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         PoolId id = key.toId();
-        if (closed[id]) revert MarketClosed(id);
+        if (closed[id] || !book.tradable(Currency.unwrap(key.currency0)) || !book.tradable(Currency.unwrap(key.currency1))) {
+            revert MarketClosed(id);
+        }
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 

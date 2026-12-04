@@ -8,7 +8,11 @@ export const Deployment = z.object({
   chainId: z.literal(11155111),
   odd: Address.optional(),
   hook: Address.optional(),
+  /** MarketBook: collateral, settlement and redemption for every market. */
+  book: Address.optional(),
   salt: z.string().optional(),
+  /** Season 1 contracts, kept for the README's proof table. */
+  season1: z.object({ odd: Address, hook: Address }).optional(),
 });
 export type Deployment = z.infer<typeof Deployment>;
 

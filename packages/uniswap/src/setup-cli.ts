@@ -1,10 +1,10 @@
-/** One-time setup on Sepolia: the town dollar (ODD) and the hook at an address that carries its flags. */
+/** One-time setup on Sepolia: the town dollar (ODD), the MarketBook, and the hook at an address that carries its flags. */
 import { asKey } from "@oddsville/ens";
 import { concat, createPublicClient, createWalletClient, encodeAbiParameters, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { z } from "zod";
-import { etherscanAddress, etherscanTx, hookArtifact, SEPOLIA_V4, tokenAbi, townToken } from "./contracts";
+import { bookAbi, bookArtifact, etherscanAddress, etherscanTx, hookArtifact, SEPOLIA_V4, tokenAbi, townToken } from "./contracts";
 import { loadDeployment, saveDeployment } from "./deployment";
 import { HOOK_FLAGS, mineSalt } from "./math";
 
@@ -24,8 +24,20 @@ if (!deployment.odd) {
   console.log(`town dollar (ODD): ${etherscanTx(hash)}`);
 }
 
+if (!deployment.book) {
+  const hash = await wallet.deployContract({ abi: bookAbi, bytecode: bookArtifact.bytecode, args: [deployment.odd, town.address] });
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (!receipt.contractAddress) throw new Error("the book has no address");
+  deployment.book = receipt.contractAddress;
+  saveDeployment(deployment);
+  console.log(`market book: ${etherscanTx(hash)}`);
+}
+
 if (!deployment.hook) {
-  const args = encodeAbiParameters([{ type: "address" }, { type: "address" }], [SEPOLIA_V4.poolManager, town.address]);
+  const args = encodeAbiParameters(
+    [{ type: "address" }, { type: "address" }, { type: "address" }],
+    [SEPOLIA_V4.poolManager, town.address, deployment.book],
+  );
   const initCode = concat([hookArtifact.bytecode, args]);
   const { salt, address } = mineSalt(SEPOLIA_V4.create2, initCode, HOOK_FLAGS.beforeInitialize | HOOK_FLAGS.beforeSwap);
   console.log(`hook address mined: ${address} (salt ${salt})`);
@@ -42,4 +54,5 @@ if (!deployment.hook) {
 }
 
 console.log(`ODD ${etherscanAddress(deployment.odd)}`);
+console.log(`book ${etherscanAddress(deployment.book)}`);
 console.log(`hook ${etherscanAddress(deployment.hook)}`);
