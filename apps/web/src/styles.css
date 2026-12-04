@@ -82,8 +82,12 @@ p {
   cursor: grab;
 }
 
-.town:active {
+.town[data-dragging="pan"] {
   cursor: grabbing;
+}
+
+.town[data-dragging="turn"] {
+  cursor: move;
 }
 
 /* ---- labels drawn over the 3D town ---- */

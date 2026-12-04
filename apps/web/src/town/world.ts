@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
+  Plane,
   PlaneGeometry,
   PointLight,
   Raycaster,
@@ -28,6 +29,7 @@ import { daylight, mix } from "../lib/light";
 import { CROSSINGS, PLACES, ROAD_CELLS, standSpots, tileRoads, walkRoute, type PieceName, type Point } from "../lib/map";
 import { copy, paintRoof } from "./assets";
 import { buildings, parkedCars, PATCHES, streetDetails, trees, type Prop } from "./layout";
+import { cameraAt, clampRig, ease, HOME, pan, settled, turn, zoomAt, type Ground, type Rig } from "./rig";
 
 export type Insets = { top: number; right: number; bottom: number; left: number };
 export type Resident = { id: string; name: string; location: LocationId };
@@ -55,9 +57,12 @@ const PERSON_SCALE = 0.56;
 const WALK_SPEED = 1.1;
 const BUBBLE_MS = 7000;
 const MAX_BUBBLES = 3;
-const MAX_TURN = (25 * Math.PI) / 180;
-const ELEVATION = (45 * Math.PI) / 180;
-const TARGET = new Vector3(0, 0, 0.7);
+/** How quickly the camera catches up with where it is going, per second. */
+const CATCH_UP = 12;
+/** Keyboard movement, as a share of the view's distance per second, and turning in radians per second. */
+const KEY_SPEED = 0.7;
+const KEY_TURN = 1.6;
+const SUN_OFFSET = new Vector3(-9, 20, 10);
 /** What the camera keeps in view at its resting zoom. */
 const CORE = { x: 6.6, z0: -6.2, z1: 6.8, y: 1.2 };
 /** On a narrow screen the camera keeps only the centre: square, shops, market and park. */
@@ -110,8 +115,10 @@ export class TownWorld {
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private fitInsets: Insets = this.insets;
   private fit = 40;
-  private zoom = 1;
-  private turn = 0;
+  /** Where the camera is, and where it is heading; drags move both, keys and the wheel only the goal. */
+  private rig: Rig = HOME;
+  private goal: Rig = HOME;
+  private readonly keys = new Set<string>();
   private selected: string | null = null;
   private tickMs = 50_000;
   private frame = 0;
@@ -130,13 +137,13 @@ export class TownWorld {
     this.scene.background = new Color(DAY.sky);
     this.scene.fog = new Fog(DAY.sky, 55, 120);
 
-    this.sun.position.set(-9, 20, 10);
+    this.sun.position.copy(SUN_OFFSET);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 70 });
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.hemi, this.sun);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
 
     this.ring = new Mesh(new RingGeometry(0.15, 0.2, 32), new MeshStandardMaterial({ color: "#ffc53d", emissive: "#ffb000", emissiveIntensity: 0.4 }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -422,9 +429,7 @@ export class TownWorld {
   }
 
   resetView() {
-    this.zoom = 1;
-    this.turn = 0;
-    this.placeCamera();
+    this.goal = HOME;
   }
 
   private layout() {
@@ -454,7 +459,7 @@ export class TownWorld {
     const core = free.x1 - free.x0 < 640 ? NARROW_CORE : CORE;
     const corners = [core.x, -core.x].flatMap((x) => [core.z0, core.z1].flatMap((z) => [0, core.y].map((y) => new Vector3(x, y, z))));
     const fits = (distance: number) => {
-      this.aim(distance, 0);
+      this.aim(HOME, distance);
       return corners.every((corner) => {
         const p = corner.clone().project(this.camera);
         const x = ((p.x + 1) / 2) * width;
@@ -472,69 +477,158 @@ export class TownWorld {
     return far;
   }
 
-  private aim(distance: number, turn: number) {
-    const flat = distance * Math.cos(ELEVATION);
-    this.camera.position.set(TARGET.x + Math.sin(turn) * flat, TARGET.y + distance * Math.sin(ELEVATION), TARGET.z + Math.cos(turn) * flat);
-    this.camera.lookAt(TARGET);
+  private aim(rig: Rig, distance: number) {
+    const at = cameraAt(rig, distance);
+    this.camera.position.set(at.x, at.y, at.z);
+    this.camera.lookAt(rig.x, 0, rig.z);
     this.camera.updateMatrixWorld();
   }
 
   private placeCamera() {
-    const distance = this.fit * this.zoom;
-    this.aim(distance, this.turn);
-    // The haze starts past the town, however far the camera stands.
+    const distance = this.fit * this.rig.zoom;
+    this.aim(this.rig, distance);
+    // The haze starts past what is in view, however far the camera stands.
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = distance * 1.35;
       this.scene.fog.far = distance * 3.2;
     }
+    // The sun's shadows follow the view across the map.
+    this.sun.position.set(this.rig.x + SUN_OFFSET.x, SUN_OFFSET.y, this.rig.z + SUN_OFFSET.z);
+    this.sun.target.position.set(this.rig.x, 0, this.rig.z);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  /** Moves both where the camera is and where it is going, so a drag follows the hand exactly. */
+  private steer(change: (rig: Rig) => Rig) {
+    this.rig = change(this.rig);
+    this.goal = change(this.goal);
+    this.placeCamera();
+  }
+
+  /** World units per screen pixel at the target's depth. */
+  private unitsPerPixel() {
+    const distance = this.fit * this.rig.zoom;
+    const fov = (this.camera.fov * Math.PI) / 180;
+    return (2 * distance * Math.tan(fov / 2)) / Math.max(1, this.canvas.clientHeight);
+  }
+
+  /** Pans so the ground under the pointer moves with it. */
+  private drag(dx: number, dy: number) {
+    const k = this.unitsPerPixel();
+    this.steer((rig) => pan(rig, -dx * k, (dy * k) / Math.sin(rig.pitch)));
+  }
+
+  /** The point on the ground under a screen position, if the ray meets the ground. */
+  private groundAt(clientX: number, clientY: number): Ground | undefined {
+    const rect = this.canvas.getBoundingClientRect();
+    const point = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(point, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+    return hit ? { x: hit.x, z: hit.z } : undefined;
   }
 
   private bindControls() {
-    const pointers = new Map<number, Vector2>();
+    const pointers = new Map<number, { x: number; y: number; mode: "pan" | "turn" }>();
     let moved = 0;
-    let pinch = 0;
+    let pair: { spread: number; angle: number; x: number; y: number } | undefined;
     const canvas = this.canvas;
+    const twoFingers = () => {
+      const [a = { x: 0, y: 0 }, b = { x: 0, y: 0 }] = [...pointers.values()];
+      return { spread: Math.hypot(a.x - b.x, a.y - b.y), angle: Math.atan2(b.y - a.y, b.x - a.x), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    };
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("pointerdown", (e) => {
-      canvas.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, new Vector2(e.clientX, e.clientY));
-      moved = 0;
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()] as [Vector2, Vector2];
-        pinch = a.distanceTo(b);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // A pointer the browser no longer tracks; the drag still works while it stays over the canvas.
       }
+      // Right button, or left with Shift or Alt for trackpads, turns the view; everything else pans.
+      const mode = e.button === 2 || (e.button === 0 && (e.shiftKey || e.altKey)) ? "turn" : "pan";
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mode });
+      if (pointers.size === 1) moved = 0;
+      pair = pointers.size === 2 ? twoFingers() : undefined;
+      canvas.dataset.dragging = mode;
     });
     canvas.addEventListener("pointermove", (e) => {
       const last = pointers.get(e.pointerId);
       if (!last) return;
       const dx = e.clientX - last.x;
-      moved += Math.abs(dx) + Math.abs(e.clientY - last.y);
-      last.set(e.clientX, e.clientY);
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()] as [Vector2, Vector2];
-        const spread = a.distanceTo(b);
-        if (pinch > 0) this.zoomBy(pinch / spread);
-        pinch = spread;
+      const dy = e.clientY - last.y;
+      moved += Math.abs(dx) + Math.abs(dy);
+      last.x = e.clientX;
+      last.y = e.clientY;
+      if (pointers.size >= 2) {
+        // Two fingers: move the middle to pan, spread to zoom about it, twist to turn.
+        const now = twoFingers();
+        if (pair) {
+          this.drag(now.x - pair.x, now.y - pair.y);
+          const toward = this.groundAt(now.x, now.y);
+          if (now.spread > 0) this.steer((rig) => zoomAt(rig, pair ? pair.spread / now.spread : 1, toward));
+          this.steer((rig) => turn(rig, now.angle - (pair?.angle ?? now.angle), 0));
+        }
+        pair = now;
         return;
       }
-      this.turn = Math.max(-MAX_TURN, Math.min(MAX_TURN, this.turn - dx * 0.004));
-      this.placeCamera();
+      if (last.mode === "turn") this.steer((rig) => turn(rig, -dx * 0.006, dy * 0.004));
+      else this.drag(dx, dy);
     });
     const release = (e: PointerEvent) => {
+      const was = pointers.get(e.pointerId);
       if (!pointers.delete(e.pointerId)) return;
-      pinch = 0;
-      if (moved < 5 && e.type === "pointerup") this.pick(e);
+      pair = pointers.size === 2 ? twoFingers() : undefined;
+      if (pointers.size === 0) delete canvas.dataset.dragging;
+      if (pointers.size === 0 && moved < 5 && e.type === "pointerup" && was?.mode === "pan") this.pick(e);
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
-    canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      this.zoomBy(Math.exp(e.deltaY * 0.0012));
-    }, { passive: false });
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const toward = this.groundAt(e.clientX, e.clientY);
+        this.goal = zoomAt(this.goal, Math.exp(e.deltaY * 0.0015), toward);
+      },
+      { passive: false },
+    );
     canvas.addEventListener("dblclick", () => this.resetView());
+
+    // Keys move the view while held, unless someone is typing.
+    const typing = (target: EventTarget | null) =>
+      target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+    const KEYS = new Set(["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright", "=", "+", "-"]);
+    this.onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (!KEYS.has(key) || e.ctrlKey || e.metaKey || typing(e.target)) return;
+      e.preventDefault();
+      this.keys.add(key);
+    };
+    this.onKeyUp = (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase());
+    this.onBlur = () => this.keys.clear();
+    window.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("blur", this.onBlur);
   }
 
-  private zoomBy(factor: number) {
-    this.zoom = Math.max(0.45, Math.min(1.5, this.zoom * factor));
+  private onKeyDown?: (e: KeyboardEvent) => void;
+  private onKeyUp?: (e: KeyboardEvent) => void;
+  private onBlur?: () => void;
+
+  /** Applies held keys to where the camera is going, then moves the camera part of the way there. */
+  private moveCamera(dt: number) {
+    if (this.keys.size > 0) {
+      const held = (...names: string[]) => (names.some((n) => this.keys.has(n)) ? 1 : 0);
+      const step = this.fit * this.goal.zoom * KEY_SPEED * dt;
+      const right = held("d", "arrowright") - held("a", "arrowleft");
+      const forward = held("w", "arrowup") - held("s", "arrowdown");
+      const spin = held("q") - held("e");
+      const zoom = held("-") - held("=", "+");
+      this.goal = turn(pan(this.goal, right * step, forward * step), spin * KEY_TURN * dt, 0);
+      if (zoom !== 0) this.goal = zoomAt(this.goal, Math.exp(zoom * dt * 1.2));
+    }
+    if (settled(this.rig, this.goal)) return;
+    this.rig = this.options.reducedMotion ? this.goal : clampRig(ease(this.rig, this.goal, 1 - Math.exp(-CATCH_UP * dt)));
     this.placeCamera();
   }
 
@@ -542,6 +636,7 @@ export class TownWorld {
 
   private pick(e: PointerEvent) {
     const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width) return;
     const point = new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.raycaster.setFromCamera(point, this.camera);
     const roots = [...this.actors.values()].map((a) => a.root);
@@ -557,6 +652,7 @@ export class TownWorld {
     this.timer.update();
     const dt = Math.min(this.timer.getDelta(), 0.1);
     this.frame++;
+    this.moveCamera(dt);
     this.moveCars(dt);
     this.moveActors(dt);
     this.renderer.render(this.scene, this.camera);
@@ -698,6 +794,9 @@ export class TownWorld {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
     this.resize.disconnect();
+    if (this.onKeyDown) window.removeEventListener("keydown", this.onKeyDown);
+    if (this.onKeyUp) window.removeEventListener("keyup", this.onKeyUp);
+    if (this.onBlur) window.removeEventListener("blur", this.onBlur);
     this.renderer.dispose();
     this.overlay.replaceChildren();
   }

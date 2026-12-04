@@ -128,7 +128,11 @@ export function App() {
 
   return (
     <div className="shell" data-panel={resident || sheet ? "open" : "closed"}>
-      <canvas ref={canvas} className="town" aria-label="The town of Oddsville in 3D. Residents are listed as buttons." />
+      <canvas
+        ref={canvas}
+        className="town"
+        aria-label="The town of Oddsville in 3D. Drag or use WASD and the arrow keys to move, Q and E to turn, plus and minus to zoom. Residents are listed as buttons."
+      />
       <div ref={overlay} className="overlay" />
       <div ref={board} className="board-wrap">
         <Board
@@ -145,7 +149,7 @@ export function App() {
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
       <div className="view-tools">
-        <p>Drag to turn, scroll to zoom</p>
+        <p>Drag to move, right-drag to turn, scroll to zoom, WASD to fly</p>
         <button type="button" onClick={() => world.current?.resetView()}>
           Reset view
         </button>
