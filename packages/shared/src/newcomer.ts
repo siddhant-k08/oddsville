@@ -39,6 +39,13 @@ export type MoveIn = z.infer<typeof MoveIn>;
 export type Checked<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 /** A newcomer's name doubles as their id and ENS label: 2 to 12 letters, nothing rude. */
+/**
+ * Where a visitor may send their newcomer. Not the city: "will they be in the city" is a market, and its owner
+ * must not be able to decide it.
+ */
+export const Destination = z.enum(["bakery", "cafe", "square", "town_hall", "market", "park", "bus_stop", "west_homes", "east_homes"]);
+export type Destination = z.infer<typeof Destination>;
+
 export function checkNewcomerName(raw: string): Checked<{ name: string; id: string }> {
   const name = raw.trim();
   if (!/^[A-Za-z]{2,12}$/.test(name)) return { ok: false, reason: "Use 2 to 12 letters, no spaces." };

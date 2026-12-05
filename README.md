@@ -14,7 +14,7 @@ Built during ETHGlobal Agentic Markets, Dec 3 to 6, 2026. All code was written d
 
 | As | You can |
 |---|---|
-| A visitor in the browser | Get 100 test ODD, bet YES or NO on any market, buy a resident's tip, suggest a market, move in a resident of your own, and claim `you.oddsville.eth` once you back a winning side. |
+| A visitor in the browser | Read the built-in guide ("How it works"), get 100 test ODD, bet YES or NO on any market, buy a resident's tip, suggest a market, move in a resident of your own (send them places or whisper to them), and claim `you.oddsville.eth` once you back a winning side. |
 | An outside agent | Start from the name `oddsville.eth`, find the agents, pay one over x402 on Hedera, and bet on Sepolia from your own wallet: [examples/bot](examples/bot). |
 | A human with a Hedera wallet | Ask any resident a question or buy a tip with your own test USDC: [PAY.md](PAY.md). |
 

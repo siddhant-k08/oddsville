@@ -1,10 +1,11 @@
 /** Things that happen to the town from outside a tick: a paid answer, a new market, a reveal. */
-import type { AnswerMode, WorldEvent } from "@oddsville/shared";
+import type { AnswerMode, LocationId, WorldEvent } from "@oddsville/shared";
 import { emit, type Context } from "./context";
 import { addMarket, type NewMarket } from "./markets";
 import { addNewcomer, type NewcomerInput } from "./newcomer";
 import { createRng } from "./rng";
 import { findResident, type World } from "./state";
+import { SENT_TICKS } from "./tick";
 
 function apply(world: World, change: (ctx: Context) => void) {
   const draft = structuredClone(world);
@@ -32,6 +33,16 @@ export const recordTipRefund = (
   world: World,
   refund: { questionId: string; residentId: string; marketId: string; to: string; amount: string; asset: string; ref: string },
 ) => apply(world, (ctx) => emit(ctx, { type: "tip_refunded", ...refund }));
+
+/** A visitor sends their newcomer somewhere, or lets them be (`to` null). Their moves are public as always. */
+export const sendResident = (world: World, residentId: string, to: LocationId | null) =>
+  apply(world, (ctx) => {
+    const resident = findResident(ctx.world, residentId);
+    if (!resident?.newcomer || resident.newcomer.leaving) throw new Error("only a newcomer who is staying can be sent somewhere");
+    delete resident.errand;
+    if (to) resident.sent = { to, until: ctx.world.clock.tick + SENT_TICKS };
+    else delete resident.sent;
+  });
 
 export const openMarket = (world: World, market: NewMarket) => apply(world, (ctx) => addMarket(ctx, market));
 

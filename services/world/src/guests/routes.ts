@@ -1,4 +1,4 @@
-import { MoveIn, Side, Suggestion } from "@oddsville/shared";
+import { Destination, MoveIn, Side, Suggestion } from "@oddsville/shared";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { visitorOf } from "../ask/demo";
@@ -6,6 +6,7 @@ import type { BettorDesk } from "../bettors";
 import { Refusal, type GuestDesk } from "./desk";
 
 const Token = z.string().regex(/^[0-9a-f]{64}$/);
+const Send = z.object({ to: Destination.nullable() });
 const BotFund = z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) });
 const Bet = z.object({ marketId: z.string().min(1).max(40), side: Side, amount: z.number() });
 
@@ -69,6 +70,11 @@ export function guestRoutes(desk: GuestDesk, log: (message: string) => void, bet
       return c.json(await bettors.claim(tokenOf(c), name));
     });
   }
+  app.post("/guest/send", async (c) => {
+    const parsed = Send.safeParse(await body(c));
+    if (!parsed.success) throw new Refusal(400, "Pick a place in town.");
+    return c.json(await desk.send(tokenOf(c), parsed.data.to));
+  });
   app.get("/quote", async (c) => {
     const side = Side.safeParse(c.req.query("side"));
     const amount = Number(c.req.query("amount"));

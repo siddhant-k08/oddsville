@@ -17,6 +17,7 @@ type Props = {
   onSuggest: () => void;
   onArchive: () => void;
   onMoveIn: () => void;
+  onGuide: () => void;
 };
 
 function status(market: Market, yes: number): string {
@@ -46,7 +47,7 @@ function MarketCard({ market, price, onOpen }: { market: Market; price: number |
 }
 
 /** The odds board: the town's name and clock, then every market still unsettled. */
-export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive, onMoveIn }: Props) {
+export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive, onMoveIn, onGuide }: Props) {
   const suggest = (
     <button type="button" className="market-card suggest-card" onClick={onSuggest}>
       <span className="suggest-plus" aria-hidden="true">
@@ -80,6 +81,9 @@ export function Board({ clock, tickMs, markets, archived, prices, connection, me
         <p className="board-pace">{connection === "offline" ? "Reconnecting" : dayLength(tickMs)}</p>
         <button type="button" className="wallet-chip" onClick={onWallet}>
           {me?.funded ? `${me.dollars.toFixed(0)} ODD${me.rank ? `, rank ${me.rank}` : ""}` : "Play: get 100 ODD"}
+        </button>
+        <button type="button" className="guide-chip" onClick={onGuide}>
+          How it works
         </button>
       </div>
       {markets.length > 0 ? (

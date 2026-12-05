@@ -79,6 +79,7 @@ const recorded: unknown[] = [];
 let suggested: Market[] = [];
 const moved: { name: string; by: string }[] = [];
 const whispered: { address: string; text: string }[] = [];
+const sent: { address: string; to: string | null }[] = [];
 const added: string[] = [];
 const desk = () =>
   createGuestDesk({
@@ -95,6 +96,10 @@ const desk = () =>
       },
       whisper: async (address, text) => {
         whispered.push({ address, text });
+        return { ok: true, residentId: "ada" };
+      },
+      send: async (address, to) => {
+        sent.push({ address, to });
         return { ok: true, residentId: "ada" };
       },
       renameVisitor: async () => ({ ok: true }),
@@ -177,6 +182,16 @@ describe("guest desk", () => {
     expect(moved).toEqual([{ name: "Ada", by: "Sid" }]);
     expect(added).toEqual(["ada"]);
     await refused(guests.moveIn(token(1), { ...request, name: "Mara" }), 409);
+  });
+
+  it("passes a guest's instruction to their newcomer, at most one every 20 seconds", async () => {
+    const guests = desk();
+    await guests.claim(token(1), "Sid", "1.1.1.1");
+    expect(await guests.send(token(1), "park")).toEqual({ residentId: "ada" });
+    await refused(guests.send(token(1), null), 429);
+    clock += 21_000;
+    await guests.send(token(1), null);
+    expect(sent.map((s) => s.to)).toEqual(["park", null]);
   });
 
   it("lets a guest whisper to their own newcomer once an hour, in one clean line", async () => {

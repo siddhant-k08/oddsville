@@ -10,6 +10,9 @@ import { createRng } from "./rng";
 import { activeStep, ruleAction } from "./rules";
 import { findResident, type Resident, type World } from "./state";
 
+/** How long a newcomer stays where their visitor sent them: six hours of town time. */
+export const SENT_TICKS = 36;
+
 /** Model decisions for this tick, by resident id. They are validated here. */
 export type Decisions = Record<string, unknown>;
 
@@ -69,9 +72,16 @@ export function step(draft: World, decisions: Decisions) {
     // Leaving for good, gone, or on a planned day in the city: they go there whatever else was decided.
     if (resident.newcomer?.leaving || draft.gone.includes(resident.persona.id) || onTrip(draft, resident.persona.id)) {
       if (resident.location !== "city") apply(ctx, resident, { type: "move", to: "city" });
+    } else if (resident.sent && draft.clock.tick <= resident.sent.until) {
+      // Their visitor's word beats the routine and the model's wandering; anything else the model decides stands.
+      const decision = decisions[resident.persona.id] as { type?: unknown } | undefined;
+      if (resident.location !== resident.sent.to) apply(ctx, resident, { type: "move", to: resident.sent.to });
+      else if (decision && decision.type !== "move") decide(ctx, resident, decision);
     } else if (Object.hasOwn(decisions, resident.persona.id)) {
+      delete resident.sent;
       decide(ctx, resident, decisions[resident.persona.id]);
     } else {
+      delete resident.sent;
       apply(ctx, resident, ruleAction(ctx, resident));
     }
   }

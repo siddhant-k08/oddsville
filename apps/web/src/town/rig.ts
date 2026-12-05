@@ -11,7 +11,7 @@ const deg = (d: number) => (d * Math.PI) / 180;
 export const HOME: Rig = { x: 0, z: 0.7, yaw: 0, pitch: deg(45), zoom: 1 };
 
 /** The playable map: the town, its homes and the near countryside. Zoom is a multiple of the fitted distance. */
-export const LIMITS = { x: [-20, 20], z: [-16, 18], pitch: [deg(22), deg(82)], zoom: [0.25, 1.8] } as const;
+export const LIMITS = { x: [-22, 22], z: [-16, 18], pitch: [deg(22), deg(82)], zoom: [0.25, 1.8] } as const;
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 

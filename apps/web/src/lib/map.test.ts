@@ -1,6 +1,6 @@
 import { LocationId } from "@oddsville/shared";
 import { describe, expect, it } from "vitest";
-import { corners, PIECE_SIDES, PLACES, ROAD_CELLS, roadPath, standSpots, tileRoads, walkRoute } from "./map";
+import { corners, PIECE_SIDES, placeFor, PLACES, ROAD_CELLS, roadPath, standSpots, tileRoads, walkRoute } from "./map";
 
 describe("road tiles", () => {
   const plus = [
@@ -34,9 +34,23 @@ describe("road tiles", () => {
   it("fits every tile of the town", () => {
     const town = tileRoads(ROAD_CELLS);
     expect(town).toHaveLength(ROAD_CELLS.length);
-    expect(town.filter((t) => t.piece === "intersection")).toHaveLength(1);
-    expect(town.filter((t) => t.piece === "crossroad")).toHaveLength(1);
+    expect(town.filter((t) => t.piece === "crossroad").length).toBeGreaterThan(1);
+    expect(town.filter((t) => t.piece === "end")).toHaveLength(1);
     expect(Object.keys(PIECE_SIDES)).toContain(town[0]?.piece);
+  });
+});
+
+describe("doorsteps", () => {
+  it("gives ten residents ten different spots at each of the homes, reachable by road", () => {
+    for (const home of ["west_homes", "east_homes"] as const) {
+      const spots = Array.from({ length: 10 }, (_, slot) => placeFor(home, slot));
+      expect(new Set(spots.map((p) => `${p.stand.x},${p.stand.z}`)).size).toBe(10);
+      for (const spot of spots) {
+        expect(walkRoute("square", spot).at(-1)).toEqual(spot.stand);
+        expect(walkRoute(spot, "park")[0]).toEqual(spot.stand);
+      }
+    }
+    expect(placeFor("cafe", 3)).toBe(PLACES.cafe);
   });
 });
 

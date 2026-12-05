@@ -1,4 +1,4 @@
-import type { DemoAskReply, Market, PublicResident } from "@oddsville/shared";
+import { Destination, type DemoAskReply, type Market, type PublicResident } from "@oddsville/shared";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { capitalise, honestyLabel, marketsAbout, overheard, percent, timeOf, type Talk } from "../lib/describe";
 import { placeName } from "../lib/map";
@@ -140,6 +140,7 @@ export function ResidentPanel(props: Props) {
         )}
       </section>
 
+      {whisperToken && <SendBox key={`send-${resident.id}`} resident={resident} token={whisperToken} />}
       {whisperToken && <WhisperBox key={resident.id} name={resident.name} token={whisperToken} />}
       {hederaAccount ? (
         <TipBox
@@ -161,6 +162,49 @@ export function ResidentPanel(props: Props) {
         </>
       )}
     </aside>
+  );
+}
+
+/** The owner tells their newcomer where to go. The city is not offered: whether they go there can be bet on. */
+function SendBox({ resident, token }: { resident: PublicResident; token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function send(to: Destination | null) {
+    setBusy(true);
+    setNote(null);
+    try {
+      await api("/guest/send", { method: "POST", token, body: { to } });
+      setNote({ ok: true, text: to ? `${resident.name} is heading to ${placeName(to)}.` : `${resident.name} is free again.` });
+    } catch (error) {
+      setNote({ ok: false, text: error instanceof Error ? error.message : "That did not go through." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="ask send" aria-busy={busy}>
+      <h3>Send {resident.name} somewhere</h3>
+      <div className="places">
+        {Destination.options.map((to) => (
+          <button key={to} type="button" aria-pressed={resident.sentTo === to} disabled={busy} onClick={() => void send(to)}>
+            {placeName(to)}
+          </button>
+        ))}
+      </div>
+      {resident.sentTo && (
+        <button type="button" className="send-free" disabled={busy} onClick={() => void send(null)}>
+          Let {resident.name} decide again
+        </button>
+      )}
+      {note && (
+        <p className={note.ok ? "ask-hint" : "ask-error"} role={note.ok ? "status" : "alert"}>
+          {note.text}
+        </p>
+      )}
+      <p className="ask-hint">They walk there and stay about six town hours (half an hour for you). The city is off limits, since people bet on it.</p>
+    </section>
   );
 }
 

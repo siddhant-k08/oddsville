@@ -48,6 +48,7 @@ import {
   startSeason,
   recordTipRefund,
   recordDefiDecision,
+  sendResident,
   suggestionTemplate,
   moveIn as arrive,
   moveInRefusal,
@@ -66,7 +67,7 @@ import {
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
 import type { TownFacts } from "@oddsville/ens";
-import { checkNewcomerName, checkPersonality, JOBS, type Market, type MarketTemplate, type MoveIn, type SuggestedBy, type Suggestion, type WorldEvent } from "@oddsville/shared";
+import { checkNewcomerName, checkPersonality, JOBS, type Market, type Destination, type MarketTemplate, type MoveIn, type SuggestedBy, type Suggestion, type WorldEvent } from "@oddsville/shared";
 import { z } from "zod";
 import { publicView } from "./view";
 
@@ -335,6 +336,20 @@ export async function openTown(options: Options) {
     });
   }
 
+  /** A visitor sends their newcomer somewhere, or lets them be. The newcomer remembers who asked. */
+  function send(address: string, to: Destination | null): Promise<{ ok: true; residentId: string } | { ok: false; reason: string }> {
+    return exclusive(async () => {
+      const mine = world.residents.find((r) => r.newcomer?.address === address && !r.newcomer.leaving);
+      if (!mine) return { ok: false as const, reason: "You have no resident in town to send anywhere." };
+      const id = mine.persona.id;
+      const result = sendResident(world, id, to);
+      const note = to ? `A voice only you can hear asked you to go to the ${to.replace("_", " ")} and stay a while. You went.` : "The voice said you may go where you like.";
+      await commit(result.world, remember(minds, id, result.world.clock, note), result.events);
+      onNews?.(result.events);
+      return { ok: true as const, residentId: id };
+    });
+  }
+
   /** One admin or visitor change made from outside the tick, saved and pushed out like any news. */
   function change(apply: (current: World) => { world: World; events: WorldEvent[] }): Promise<{ ok: true } | { ok: false; reason: string }> {
     return exclusive(async () => {
@@ -396,6 +411,7 @@ export async function openTown(options: Options) {
         newcomer ? [{ id: persona.id, name: persona.name, job: persona.job, by: newcomer.by, leaving: Boolean(newcomer.leaving) }] : [],
       ),
     whisper,
+    send,
     has: (residentId: string) => findResident(world, residentId) !== undefined,
     /** Asks a resident how they will answer a paid question. Changes nothing yet. */
     consider: (residentId: string, question: string, price: string, script?: ScriptedAnswer) =>

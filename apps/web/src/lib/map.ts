@@ -48,11 +48,14 @@ function line(from: Point, to: Point): Point[] {
   return cells;
 }
 
-/** The road tiles: a main street, a back street and the road south to the city. */
+/** The road tiles: the main and back streets, a street each side of town, cross roads and the road south to the city. */
 export const ROAD_CELLS: Point[] = (() => {
   const all = [
-    ...line({ x: -16, z: 0 }, { x: 16, z: 0 }),
-    ...line({ x: -16, z: 7 }, { x: 16, z: 7 }),
+    ...line({ x: -22, z: 0 }, { x: 22, z: 0 }),
+    ...line({ x: -22, z: 7 }, { x: 22, z: 7 }),
+    ...line({ x: -22, z: -7 }, { x: 22, z: -7 }),
+    ...line({ x: -22, z: 12 }, { x: 22, z: 12 }),
+    ...[-22, -8, 8, 22].flatMap((x) => line({ x, z: -7 }, { x, z: 12 })),
     ...line({ x: 0, z: 1 }, { x: 0, z: 6 }),
     ...line({ x: 0, z: 8 }, { x: 0, z: 22 }),
   ];
@@ -155,10 +158,37 @@ export function corners(path: Point[]): Point[] {
   });
 }
 
+/**
+ * Doorsteps in the homes districts, so neighbours spread over both streets instead of huddling: distance from the
+ * centre, where they stand, and the road they come by. West Homes mirrors East Homes.
+ */
+const DOORSTEPS = [
+  { x: 9.3, z: 0.8, road: 0 },
+  { x: 11, z: 6.2, road: 7 },
+  { x: 11, z: -0.8, road: 0 },
+  { x: 9.3, z: 11.2, road: 12 },
+  { x: 10.2, z: -6.2, road: -7 },
+  { x: 9.3, z: 6.2, road: 7 },
+  { x: 11.1, z: 0.8, road: 0 },
+  { x: 11, z: 11.2, road: 12 },
+  { x: 9.3, z: -0.8, road: 0 },
+  { x: 11, z: 7.8, road: 7 },
+] as const;
+
+export const isHome = (id: LocationId) => id === "west_homes" || id === "east_homes";
+
+/** Where one particular resident goes at a place: their own doorstep at home, the shared spot elsewhere. */
+export function placeFor(id: LocationId, slot: number): Place {
+  if (!isHome(id)) return PLACES[id];
+  const door = DOORSTEPS[slot % DOORSTEPS.length] as (typeof DOORSTEPS)[number];
+  const x = id === "west_homes" ? -door.x : door.x;
+  return { ...PLACES[id], stand: { x, z: door.z }, curb: { x: Math.round(x), z: door.road } };
+}
+
 /** Where a walker steps, keeping to one side of the road so two walkers rarely meet head on. */
-export function walkRoute(from: LocationId, to: LocationId, lane = 0.3): Point[] {
-  const a = PLACES[from];
-  const b = PLACES[to];
+export function walkRoute(from: LocationId | Place, to: LocationId | Place, lane = 0.3): Point[] {
+  const a = typeof from === "string" ? PLACES[from] : from;
+  const b = typeof to === "string" ? PLACES[to] : to;
   const road = corners(roadPath(a.curb, b.curb)).map((p, i, all) => {
     // Shift each corner to the right of the direction of travel.
     const next = all[i + 1] ?? p;

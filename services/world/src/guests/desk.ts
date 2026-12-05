@@ -10,7 +10,7 @@ import {
   touchClaim,
   type Db,
 } from "@oddsville/db";
-import { checkName, checkWhisper, guestName, WHISPER_EVERY_MS, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
+import { checkName, checkWhisper, guestName, WHISPER_EVERY_MS, type Destination, type Market, type MoveIn, type Side, type Suggestion } from "@oddsville/shared";
 import { etherscanTx, GUEST_DOLLARS, noAsset, standings, type Player, type Standing, type Venue } from "@oddsville/uniswap";
 import type { Town } from "../town";
 import { createRateLimit } from "../ask/limit";
@@ -39,7 +39,7 @@ const tokens = (units: bigint) => Number(units / 10n ** 12n) / 1e6;
 type Options = {
   db: Db;
   venue: Venue;
-  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper" | "renameVisitor">;
+  town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper" | "send" | "renameVisitor">;
   log: (message: string) => void;
   now?: () => number;
   /** Names already given out elsewhere, such as visitors' ENS names, which a newcomer may not take. */
@@ -53,6 +53,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now, reserved
   const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
   const suggestions = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   const suggesting = new Set<string>();
+  const sends = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: 20_000, now });
   const whispers = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: WHISPER_EVERY_MS, now });
   const arrivals = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 6, windowMs: HOUR_MS, now });
   let board: { at: number; rows: Standing[] } | undefined;
@@ -258,6 +259,15 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now, reserved
       if (!town.view().residents.some((r) => r.by === guest.name)) throw new Refusal(409, "You have no resident in town to whisper to.");
       if (!whispers(guest.address)) throw new Refusal(429, "You can whisper once an hour.");
       const result = await town.whisper(guest.address, text.value);
+      if (!result.ok) throw new Refusal(409, result.reason);
+      return { residentId: result.residentId };
+    },
+
+    /** The guest's newcomer goes where they are told (or, with null, goes back to their own life). */
+    async send(token: string, to: Destination | null) {
+      const guest = await guestOf(token);
+      if (!sends(guest.address)) throw new Refusal(429, "One instruction every 20 seconds.");
+      const result = await town.send(guest.address, to);
       if (!result.ok) throw new Refusal(409, result.reason);
       return { residentId: result.residentId };
     },

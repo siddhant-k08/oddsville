@@ -16,6 +16,8 @@ export const PublicResident = z.object({
   look: z.string().optional(),
   /** Who brought a newcomer to town. */
   by: z.string().optional(),
+  /** Where their visitor has sent them, while that lasts. */
+  sentTo: LocationId.optional(),
 });
 export type PublicResident = z.infer<typeof PublicResident>;
 

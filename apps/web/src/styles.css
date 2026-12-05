@@ -260,6 +260,7 @@ p {
 }
 
 .board-empty {
+  flex: 0 0 220px;
   align-self: center;
   max-width: 260px;
   padding: 0 10px;
@@ -1171,6 +1172,112 @@ button.archive-card {
   cursor: not-allowed;
 }
 
+.places {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.places button {
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), background-color 160ms ease;
+}
+
+.places button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.places button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.send-free {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .places button:not([aria-pressed="true"]):hover {
+    background: var(--sun-soft);
+  }
+}
+
+.guide-chip {
+  display: block;
+  margin-top: 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: #dfe3f2;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.guide h3 {
+  margin-top: 20px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.guide p,
+.guide dd,
+.guide li {
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.guide p {
+  margin-top: 8px;
+}
+
+.guide-lead {
+  color: var(--muted);
+}
+
+.guide-steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.guide-steps li {
+  margin-top: 8px;
+}
+
+.guide-list {
+  margin: 8px 0 0;
+}
+
+.guide-list dt {
+  margin-top: 10px;
+  font-weight: 700;
+}
+
+.guide-list dd {
+  margin: 2px 0 0;
+}
+
 .tip-record {
   margin-top: 4px;
 }
@@ -1608,6 +1715,27 @@ button.archive-card {
 
   .board-clock {
     margin-left: 10px;
+  }
+
+  /* On a phone the name, clock, wallet and guide share two rows. */
+  .board-title {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .board-clock,
+  .guide-chip,
+  .wallet-chip {
+    white-space: nowrap;
+  }
+
+  .guide-chip {
+    margin: 0 0 0 auto;
+    align-self: center;
+  }
+
+  .wallet-chip {
+    margin: 0;
   }
 
   .shell[data-panel="open"] .board-markets {

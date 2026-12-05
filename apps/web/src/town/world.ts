@@ -26,7 +26,7 @@ import {
   type Object3D,
 } from "three";
 import { daylight, mix } from "../lib/light";
-import { CROSSINGS, PLACES, ROAD_CELLS, standSpots, tileRoads, walkRoute, type PieceName, type Point } from "../lib/map";
+import { CROSSINGS, isHome, placeFor, PLACES, ROAD_CELLS, standSpots, tileRoads, walkRoute, type PieceName, type Point } from "../lib/map";
 import { copy, paintRoof } from "./assets";
 import { buildings, parkedCars, PATCHES, streetDetails, trees, type Prop } from "./layout";
 import { cameraAt, clampRig, ease, HOME, pan, settled, turn, zoomAt, type Ground, type Rig } from "./rig";
@@ -85,6 +85,8 @@ type Actor = {
   speed: number;
   pill: HTMLButtonElement;
   width: number;
+  /** Which doorstep is theirs when they are at home. */
+  slot: number;
 };
 
 type Bubble = { actor: Actor; el: HTMLDivElement; until: number };
@@ -274,6 +276,9 @@ export class TownWorld {
       ["cars/taxi", 0.22, 1.25, Math.PI / 2],
       ["cars/hatchback-sports", -0.22, -1.05, -Math.PI / 2],
       ["cars/truck", 6.78, -0.9, -Math.PI / 2],
+      ["cars/van", -7.22, -1.0, -Math.PI / 2],
+      ["cars/suv", 11.78, -0.85, -Math.PI / 2],
+      ["cars/sedan", 12.22, 1.1, Math.PI / 2],
     ] as const) {
       const { scene } = await copy(model);
       place(scene, { x: speed > 0 ? -12 : 9, z, rot, scale: 0.3 });
@@ -355,7 +360,7 @@ export class TownWorld {
       const from = actor.location;
       actor.location = resident.location;
       const lane = 0.22 + (resident.id.charCodeAt(0) % 3) * 0.06;
-      const route = walkRoute(from, resident.location, lane);
+      const route = walkRoute(placeFor(from, actor.slot), placeFor(resident.location, actor.slot), lane);
       // Starts from wherever they stand now.
       route[0] = { x: actor.root.position.x, z: actor.root.position.z };
       if (this.options.reducedMotion) {
@@ -372,7 +377,10 @@ export class TownWorld {
 
   private addActor({ id, name, location, look }: Resident) {
     const root = new Group();
-    const spot = PLACES[location].stand;
+    const taken = new Set([...this.actors.values()].map((a) => a.slot));
+    let slot = 0;
+    while (taken.has(slot)) slot++;
+    const spot = placeFor(location, slot).stand;
     root.position.set(spot.x, 0, spot.z);
     root.userData.residentId = id;
     this.scene.add(root);
@@ -382,7 +390,7 @@ export class TownWorld {
     pill.textContent = name;
     pill.addEventListener("click", () => this.options.onSelect(id));
     this.overlay.append(pill);
-    const actor: Actor = { id, name, location, root, route: [], speed: WALK_SPEED, pill, width: 0 };
+    const actor: Actor = { id, name, location, root, route: [], speed: WALK_SPEED, pill, width: 0, slot };
     this.actors.set(id, actor);
     void copy(modelOf(id, look), true).then(({ scene, animations }) => {
       if (this.disposed) return;
@@ -678,8 +686,8 @@ export class TownWorld {
     if (this.options.reducedMotion) return;
     for (const car of this.cars) {
       car.root.position.x += car.speed * dt;
-      if (car.root.position.x > 19) car.root.position.x = -19;
-      if (car.root.position.x < -19) car.root.position.x = 19;
+      if (car.root.position.x > 22) car.root.position.x = -22;
+      if (car.root.position.x < -22) car.root.position.x = 22;
     }
   }
 
@@ -718,7 +726,7 @@ export class TownWorld {
     // People who have arrived shuffle into a neat row, facing the camera.
     for (const [location, group] of standing) {
       group.sort((a, b) => a.id.localeCompare(b.id));
-      const spots = standSpots(location, group.length);
+      const spots = isHome(location) ? group.map((a) => placeFor(location, a.slot).stand) : standSpots(location, group.length);
       group.forEach((actor, i) => {
         const spot = spots[i] as Point;
         const ease = this.options.reducedMotion ? 1 : Math.min(1, dt * 4);
@@ -753,7 +761,7 @@ export class TownWorld {
     const rows = new Map<LocationId, Actor[]>();
     for (const actor of this.actors.values()) {
       if (actor.width === 0) actor.width = actor.pill.offsetWidth;
-      if (actor.route.length > 0) {
+      if (actor.route.length > 0 || isHome(actor.location)) {
         const p = this.screen(new Vector3(actor.root.position.x, 0, actor.root.position.z));
         show(actor.pill, p.x, p.y + 15);
         continue;

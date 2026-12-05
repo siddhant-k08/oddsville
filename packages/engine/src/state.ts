@@ -31,6 +31,8 @@ export const Resident = z.object({
   /** A place the resident chose to go. It overrides the routine until the current block ends. */
   errand: z.object({ to: LocationId, blockHour: z.number().int() }).optional(),
   lastWorkHour: z.number().int(),
+  /** A visitor sent their newcomer somewhere; they stay there until this tick. */
+  sent: z.object({ to: LocationId, until: z.number().int() }).optional(),
   /** A visitor's resident: who made them, how they look, when they came. */
   newcomer: z
     .object({
