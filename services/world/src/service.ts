@@ -1,5 +1,5 @@
 import { adminRoutes } from "./admin";
-import { addGift, addProofLink, closingConsensus, decidingConsensus, findGuest, hasGifts, recentEvents, pendingCount, recentConfirmed, type Db } from "@oddsville/db";
+import { addGift, addProofLink, closingConsensus, decidingConsensus, findGuest, hasGifts, recentEvents, pendingCount, recentConfirmed, type Db, loadState, saveState } from "@oddsville/db";
 import type { Scenario, WorldConfig } from "@oddsville/engine";
 import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
@@ -10,6 +10,7 @@ import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
 import { createRefunder } from "./tips/refunder";
+import { createBettors, type BettorDesk } from "./bettors";
 import { agentFileRoutes } from "./agent-files";
 import { createTrader } from "./defi/trader";
 import { createDesk } from "./ask/desk";
@@ -32,6 +33,8 @@ const POOLS_MS = 30_000;
 const TRADE_GAP_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60 * 1000;
 const REFUND_MS = 60_000;
+const BETTORS_MS = 10 * 60_000;
+const BETTORS_KEY = "ens.bettors";
 const DEFI_MS = 90_000;
 
 /** A resident's shares in one market, in whole tokens. */
@@ -200,6 +203,23 @@ export async function startService(options: Options) {
     ? createBroker({ db, town, scenario: ask.scenario, asset: ask.asset, basePrice: ask.amount, ownAccounts: ask.ownAccounts, log, ...ask.broker })
     : undefined;
 
+  // Visitors' wallets, and ENS names for the ones who won where this town writes to ENS.
+  let bettors: BettorDesk | undefined;
+  const guests = uniswap ? createGuestDesk({ db, venue: uniswap.venue, town, log, reserved: (id) => bettors?.taken(id) ?? false }) : undefined;
+  if (uniswap && guests && ens?.namer) {
+    bettors = await createBettors({
+      db,
+      town,
+      venue: uniswap.venue,
+      parent: ens.parent,
+      standings: guests.standings,
+      ens: ens.namer.bettor,
+      load: () => loadState(db, BETTORS_KEY),
+      save: (saved) => saveState(db, BETTORS_KEY, saved),
+      log,
+    });
+  }
+
   const about: About = {
     ask: ask
       ? { asset: ask.asset, amount: ask.amount, symbol: assetName(ask.asset), decimals: assetDecimals(ask.asset), demo: ask.demo !== undefined }
@@ -273,7 +293,7 @@ export async function startService(options: Options) {
       }
       if (uniswap) {
         app.get("/uniswap", (c) => c.json({ ...uniswap.contracts, pools: uniswap.venue.pools(), prices: uniswap.venue.prices() }));
-        app.route("/", guestRoutes(createGuestDesk({ db, venue: uniswap.venue, town, log }), log));
+        if (guests) app.route("/", guestRoutes(guests, log, bettors));
       }
     },
   });
@@ -303,6 +323,8 @@ export async function startService(options: Options) {
         onError: (e) => log(`uniswap: ${describeError(e)}`),
       })
     : undefined;
+
+  const bettorLoop = bettors ? createLoop({ run: bettors.sync, delayMs: () => BETTORS_MS, onError: (e) => log(`bettors: ${describeError(e)}`) }) : undefined;
 
   // Tips that missed, or whose market was called off, are paid back once their verdict is in.
   const refunder = ask?.refundUsdc
@@ -386,7 +408,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), hedera?.stop(), records?.stop(), markets?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), bettorLoop?.stop(), hedera?.stop(), records?.stop(), markets?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

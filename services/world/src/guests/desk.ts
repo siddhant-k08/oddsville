@@ -42,10 +42,12 @@ type Options = {
   town: Pick<Town, "view" | "recordVisitorTrade" | "suggest" | "moveIn" | "whisper" | "renameVisitor">;
   log: (message: string) => void;
   now?: () => number;
+  /** Names already given out elsewhere, such as visitors' ENS names, which a newcomer may not take. */
+  reserved?: (id: string) => boolean;
 };
 
 /** Everything a visitor does with their guest wallet: claim money, bet, see where they stand. */
-export function createGuestDesk({ db, venue, town, log, now = Date.now }: Options) {
+export function createGuestDesk({ db, venue, town, log, now = Date.now, reserved = () => false }: Options) {
   const perGuest = createRateLimit({ perVisitor: 1, overall: Number.MAX_SAFE_INTEGER, windowMs: 30_000, now });
   const townWide = createRateLimit({ perVisitor: Number.MAX_SAFE_INTEGER, overall: 120, windowMs: HOUR_MS, now });
   const claims = createRateLimit({ perVisitor: WALLETS_PER_IP_PER_DAY, overall: 30, windowMs: HOUR_MS, now });
@@ -143,6 +145,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
     },
 
     me,
+    standings: standingsNow,
 
     /**
      * Test gas and ODD for an outside agent's own Sepolia wallet, once a day. It joins the leaderboard and the list
@@ -232,6 +235,7 @@ export function createGuestDesk({ db, venue, town, log, now = Date.now }: Option
     /** A visitor's own resident: one each, checked by code, written up by a model, funded like the rest. */
     async moveIn(token: string, request: MoveIn) {
       const guest = await guestOf(token);
+      if (reserved(request.name.trim().toLowerCase())) throw new Refusal(409, "That name is taken.");
       if (suggesting.has(guest.address)) throw new Refusal(429, "Your last request is still being handled.");
       if (!arrivals("all")) throw new Refusal(429, "Enough people moved in this hour. Try again later.");
       suggesting.add(guest.address);

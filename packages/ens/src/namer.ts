@@ -25,6 +25,8 @@ const ETH_COIN_TYPE = 60n;
 const CONFIRM_MS = 180_000;
 
 export type Entry = Deployment["residents"][string];
+/** A visitor's name on its way to being registered. */
+export type BettorEntry = { label: string; resolver?: string | undefined; subname: boolean };
 
 type Options = {
   rpcUrl: string;
@@ -63,6 +65,9 @@ export function createNamer({ rpcUrl, deployment, seed, townKey, publicUrl, payT
     await onProof?.(feature, hash);
     return result;
   }
+
+  const textCalls = (fullName: Hex, records: Record<string, string>) =>
+    Object.entries(records).map(([key, value]) => encodeFunctionData({ abi: resolverAbi, functionName: "setText", args: [fullName, key, value] }));
 
   /** Keeps the list of agents on the town's own name current. */
   async function publishDirectory() {
@@ -138,7 +143,40 @@ export function createNamer({ rpcUrl, deployment, seed, townKey, publicUrl, payT
     log(`ens: ${residentId}.${deployment.parent} marked as moved away`);
   }
 
+  /** A visitor's name: a resolver with their record, and the subname, which they own. */
+  async function nameBettor(entry: BettorEntry, owner: Address, records: Record<string, string>, keep: () => Promise<void>) {
+    const registry = deployment.userRegistry;
+    if (!registry) throw new Error("the town has no ENS registry");
+    const fullName = dnsName(`${entry.label}.${deployment.parent}`);
+    if (!entry.resolver) {
+      const calls = [...textCalls(fullName, records), encodeFunctionData({ abi: resolverAbi, functionName: "setAddress", args: [fullName, ETH_COIN_TYPE, owner] })];
+      const init = encodeFunctionData({ abi: resolverAbi, functionName: "initialize", args: [[{ account: town.address, roleBitmap: ALL_ROLES }], calls] });
+      entry.resolver = (await send("ens_deploy", SEPOLIA_ENS.verifiableFactory, factoryAbi, "deployProxy", [SEPOLIA_ENS.permissionedResolverImpl, BigInt(bytesToHex(randomBytes(32))), init])) as Address;
+      await keep();
+    }
+    const expiry = (await reader.getBlock()).timestamp + YEAR - 86_400n;
+    await send("ens_subname", registry, registryAbi, "register", [entry.label, owner, zeroAddress, entry.resolver as Address, ALL_ROLES, expiry]);
+    entry.subname = true;
+    await keep();
+  }
+
+  async function updateBettor(entry: BettorEntry, records: Record<string, string>) {
+    if (!entry.resolver) return;
+    await send("ens_record", entry.resolver as Address, resolverAbi, "multicall", [textCalls(dnsName(`${entry.label}.${deployment.parent}`), records)]);
+  }
+
+  /** Like `serial`, but the caller hears about a failure. */
+  const queued = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
   return {
+    bettor: {
+      name: (entry: BettorEntry, owner: Address, records: Record<string, string>, keep: () => Promise<void>) => queued(() => nameBettor(entry, owner, records, keep)),
+      update: (entry: BettorEntry, records: Record<string, string>) => queued(() => updateBettor(entry, records)),
+    },
     name: (residentId: string, display: string, job: string) => serial(() => name(residentId, display, job)),
     moveAway: (residentId: string, display: string) => serial(() => moveAway(residentId, display)),
     /** Whether the name is set up and the resident may write their own records. */

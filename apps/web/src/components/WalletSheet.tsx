@@ -1,3 +1,4 @@
+import { BettorName } from "./BettorName";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { api, type Board, type Me } from "../lib/guest";
 
@@ -127,6 +128,7 @@ export function WalletSheet({ me, token, questions, claim, onMe, onClose }: Prop
               ))}
             </ul>
           )}
+          {token && <BettorName token={token} />}
           {me.canClaim && (
             <button type="button" className="ask-button" disabled={busy} onClick={topUp}>
               Top up 100 ODD

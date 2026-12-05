@@ -102,3 +102,12 @@ export async function tipRecords(db: Db): Promise<Record<string, TipRecord>> {
   }
   return out;
 }
+
+/** Tips a visitor bought in the web app and paid for. */
+export async function tipsBoughtBy(db: Db, guestAddress: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(receipts)
+    .where(and(eq(receipts.guestAddress, guestAddress), isNotNull(receipts.settledAt)));
+  return row?.total ?? 0;
+}

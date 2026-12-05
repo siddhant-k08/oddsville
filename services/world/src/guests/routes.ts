@@ -2,6 +2,7 @@ import { MoveIn, Side, Suggestion } from "@oddsville/shared";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { visitorOf } from "../ask/demo";
+import type { BettorDesk } from "../bettors";
 import { Refusal, type GuestDesk } from "./desk";
 
 const Token = z.string().regex(/^[0-9a-f]{64}$/);
@@ -15,7 +16,7 @@ const tokenOf = (c: Context) => {
 };
 
 /** Guest wallets: `/guest/*`, plus the public leaderboard, quotes and a market's latest trades. */
-export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
+export function guestRoutes(desk: GuestDesk, log: (message: string) => void, bettors?: Pick<BettorDesk, "status" | "claim">) {
   const app = new Hono();
   app.onError((error, c) => {
     if (error instanceof Refusal) return c.json({ error: error.message }, error.status);
@@ -60,6 +61,14 @@ export function guestRoutes(desk: GuestDesk, log: (message: string) => void) {
     if (typeof text !== "string") throw new Refusal(400, "Send the text to whisper.");
     return c.json(await desk.whisper(tokenOf(c), text));
   });
+  if (bettors) {
+    app.get("/guest/ens", async (c) => c.json(await bettors.status(tokenOf(c))));
+    app.post("/guest/ens", async (c) => {
+      const { name } = await body(c);
+      if (typeof name !== "string") throw new Refusal(400, "Send a name.");
+      return c.json(await bettors.claim(tokenOf(c), name));
+    });
+  }
   app.get("/quote", async (c) => {
     const side = Side.safeParse(c.req.query("side"));
     const amount = Number(c.req.query("amount"));
