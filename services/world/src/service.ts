@@ -12,6 +12,7 @@ import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
 import { createRefunder } from "./tips/refunder";
 import { createBettors, type BettorDesk } from "./bettors";
 import { agentFileRoutes } from "./agent-files";
+import { reckoning } from "./reckoning";
 import { createTrader } from "./defi/trader";
 import { createDesk } from "./ask/desk";
 import { createRateLimit } from "./ask/limit";
@@ -309,6 +310,11 @@ export async function startService(options: Options) {
       }
       if (ens) mountEns(app, ens);
       if (adminToken) app.route("/", adminRoutes({ token: adminToken, db, town, log }));
+      app.get("/reckoning", async (c) => {
+        const view = town.view();
+        const names = Object.fromEntries(view.residents.map((r) => [r.id, r.name]));
+        return c.json({ ...(await reckoning(db, view.markets, names)), broker: broker ? (await broker.view()).totals : null, ...(defi ? await defiRecord(db, view.markets) : {}) });
+      });
       if (defi) {
         app.get("/defi", async (c) =>
           c.json({ ...defi.contracts, trader: defi.markets.trader, pools: defi.markets.pools(), ...(await defiRecord(db, town.view().markets)) }),

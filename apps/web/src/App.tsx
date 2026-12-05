@@ -1,3 +1,4 @@
+import { ReckoningSheet } from "./components/ReckoningSheet";
 import { firstVisit, GuideSheet } from "./components/GuideSheet";
 import type { WorldEvent } from "@oddsville/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -59,7 +60,7 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   /** The market a tip was asked for from its sheet, so the resident's tip box starts on it. */
   const [tipMarket, setTipMarket] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | { kind: "move-in" } | { kind: "guide" } | null>(() => (firstVisit() ? { kind: "guide" } : null));
+  const [sheet, setSheet] = useState<{ kind: "market"; id: string } | { kind: "wallet" } | { kind: "suggest" } | { kind: "archive" } | { kind: "move-in" } | { kind: "guide" } | { kind: "reckoning" } | null>(() => (firstVisit() ? { kind: "guide" } : null));
   const guest = useGuest();
   const [answers, setAnswers] = useState<Record<string, Asked>>({});
   const phone = useMedia(PHONE);
@@ -142,6 +143,10 @@ export function App() {
     setSelected(null);
     setSheet({ kind: "guide" });
   };
+  const openReckoning = () => {
+    setSelected(null);
+    setSheet({ kind: "reckoning" });
+  };
   const openMoveIn = () => {
     setSelected(null);
     setSheet({ kind: "move-in" });
@@ -178,6 +183,7 @@ export function App() {
           onArchive={openArchive}
           onMoveIn={openMoveIn}
           onGuide={openGuide}
+          onReckoning={openReckoning}
         />
       </div>
       <HederaLog log={town.log} names={names} live={town.connection === "live"} />
@@ -190,7 +196,9 @@ export function App() {
       <p className="credit">3D models by Kenney (CC0)</p>
       {sheet && view && (sheet.kind !== "market" || sheetMarket) && (
         <div ref={panel} className="panel-wrap">
-          {sheet.kind === "guide" ? (
+          {sheet.kind === "reckoning" ? (
+            <ReckoningSheet onClose={closeSheet} />
+          ) : sheet.kind === "guide" ? (
             <GuideSheet onPlay={openWallet} onMoveIn={openMoveIn} onClose={closeSheet} />
           ) : sheet.kind === "move-in" ? (
             <MoveInSheet residents={view.residents} me={guest.me} token={guest.token} onPlay={openWallet} onArrived={meet} onClose={closeSheet} />

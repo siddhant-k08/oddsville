@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "./client";
 import type { Consensus } from "./events";
 import { receipts } from "./schema";
@@ -111,3 +111,7 @@ export async function tipsBoughtBy(db: Db, guestAddress: string): Promise<number
     .where(and(eq(receipts.guestAddress, guestAddress), isNotNull(receipts.settledAt)));
   return row?.total ?? 0;
 }
+
+/** Paid answers and tips whose seal is open, newest first. */
+export const revealedReceipts = (db: Db, limit = 60) =>
+  db.select().from(receipts).where(isNotNull(receipts.revealedAt)).orderBy(desc(receipts.revealedAt)).limit(limit);

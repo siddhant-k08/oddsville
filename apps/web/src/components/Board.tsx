@@ -18,6 +18,7 @@ type Props = {
   onArchive: () => void;
   onMoveIn: () => void;
   onGuide: () => void;
+  onReckoning: () => void;
 };
 
 function status(market: Market, yes: number): string {
@@ -47,7 +48,7 @@ function MarketCard({ market, price, onOpen }: { market: Market; price: number |
 }
 
 /** The odds board: the town's name and clock, then every market still unsettled. */
-export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive, onMoveIn, onGuide }: Props) {
+export function Board({ clock, tickMs, markets, archived, prices, connection, me, onMarket, onWallet, onSuggest, onArchive, onMoveIn, onGuide, onReckoning }: Props) {
   const suggest = (
     <button type="button" className="market-card suggest-card" onClick={onSuggest}>
       <span className="suggest-plus" aria-hidden="true">
@@ -82,9 +83,14 @@ export function Board({ clock, tickMs, markets, archived, prices, connection, me
         <button type="button" className="wallet-chip" onClick={onWallet}>
           {me?.funded ? `${me.dollars.toFixed(0)} ODD${me.rank ? `, rank ${me.rank}` : ""}` : "Play: get 100 ODD"}
         </button>
-        <button type="button" className="guide-chip" onClick={onGuide}>
-          How it works
-        </button>
+        <span className="board-links">
+          <button type="button" className="guide-chip" onClick={onGuide}>
+            How it works
+          </button>
+          <button type="button" className="guide-chip" onClick={onReckoning}>
+            Who lied?
+          </button>
+        </span>
       </div>
       {markets.length > 0 ? (
         <div className="board-markets" tabIndex={0} aria-label="Markets">

@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 
 // In development the page talks to a local world service; in production both share one address.
 const world = process.env.WORLD_URL ?? "http://localhost:8787";
-const api = ["/snapshot", "/health", "/ens", "/broker", "/demo", "/residents", "/guest", "/quote", "/leaderboard", "/markets", "/uniswap", "/defi", "/bot", "/agents", "/admin/"];
+const api = ["/snapshot", "/health", "/ens", "/broker", "/demo", "/residents", "/guest", "/quote", "/leaderboard", "/markets", "/uniswap", "/defi", "/bot", "/agents", "/reckoning", "/admin/"];
 
 export default defineConfig({
   plugins: [react()],
