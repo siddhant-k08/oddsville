@@ -57,6 +57,8 @@ export const WorldEvent = z.discriminatedUnion("type", [
     tipFrom: ResidentId.optional(),
     tipQuestionId: QuestionId.optional(),
     txRef: z.string().min(1).optional(),
+    /** When code held against the model's wish: why. */
+    heldBy: z.string().min(1).max(60).optional(),
   }),
   // A tip's call was wrong, or its market was called off: the price went back to whoever paid.
   event("tip_refunded", {

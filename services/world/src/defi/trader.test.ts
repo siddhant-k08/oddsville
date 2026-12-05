@@ -75,13 +75,36 @@ const past = (id: string, amount: number, day = 1, marketId = "m-1"): WorldEvent
   price: 0.2,
 });
 
+/** A seller who always answers with this sealed call. */
+function tipping(answer: string): Parameters<typeof createTrader>[0]["data"] {
+  const tip = {
+    questionId: "t-1",
+    residentId: "dev",
+    marketId: "m-1",
+    call: answer.startsWith("YES") ? "yes" : "no",
+    reason: "r",
+    answer,
+    commitment: "a".repeat(64),
+    receipt: { topicId: "0.0.2", sequenceNumber: 1, consensusTimestamp: "1.2", url: "https://hashscan.io/testnet/transaction/1.2" },
+  };
+  const paid = encodePaymentResponseHeader({ success: true, transaction: "0.0.5@1.2", network: "hedera:testnet" });
+  return { buyTip: async () => new Response(JSON.stringify(tip), { headers: { "payment-response": paid } }), canAfford: async () => true, price: "100000", asset: "0.0.429274" };
+}
+
 describe("hedera trader", () => {
-  it("cuts the model's wish to the limit, trades, books the gas and records the decision", async () => {
-    const { trader, trades, recorded, books } = setUp({ action: "buy_no", amount: 500 });
+  it("holds whatever the model says when there is no tip to trade on", async () => {
+    const { trader, trades, recorded } = setUp({ action: "buy_no", amount: 5 });
     await trader.run();
-    expect(trades).toEqual([{ side: "no", amount: 20 }]);
-    expect(books).toMatchObject([{ kind: "cost", item: "trade_gas", amount: "500" }]);
-    expect(recorded).toMatchObject([{ action: "buy_no", amount: 20, price: 0.22, priceAfter: 0.3 }]);
+    expect(trades).toEqual([]);
+    expect(recorded).toMatchObject([{ action: "hold", heldBy: "no tip to trade on" }]);
+  });
+
+  it("cuts the model's wish to the limit, trades, books the gas and records the decision", async () => {
+    const { trader, trades, recorded, books } = setUp({ action: "buy_yes", amount: 500 }, 100, tipping("YES. I packed."));
+    await trader.run();
+    expect(trades).toEqual([{ side: "yes", amount: 20 }]);
+    expect(books).toMatchObject([{ item: "tip" }, { kind: "cost", item: "trade_gas", amount: "500" }]);
+    expect(recorded).toMatchObject([{ action: "buy_yes", amount: 20, price: 0.22, priceAfter: 0.3 }]);
   });
 
   it("records a hold without trading", async () => {
@@ -98,7 +121,7 @@ describe("hedera trader", () => {
     expect(today.recorded).toEqual([]);
     await scratch.reset();
     await insertEvents(scratch.db, [past("b", 20, 0 + 1, "m-9"), past("c", 20, 1, "m-8")]);
-    const left = setUp({ action: "buy_yes", amount: 30 });
+    const left = setUp({ action: "buy_yes", amount: 30 }, 100, tipping("YES. I packed."));
     await left.trader.run();
     expect(left.budgets).toEqual([20]);
   });

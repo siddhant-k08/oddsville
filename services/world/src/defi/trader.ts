@@ -1,4 +1,4 @@
-import { budgetFor, withinLimits } from "@oddsville/agents";
+import { budgetFor, callOf, edgeGate, withinLimits } from "@oddsville/agents";
 import { recentEvents, type Db, type Movement } from "@oddsville/db";
 import { HBAR_ASSET } from "@oddsville/hedera";
 import { TipReply, type Market, type WorldEvent } from "@oddsville/shared";
@@ -96,7 +96,9 @@ export function createTrader({ db, town, markets, residentId, sellers, data, boo
         log(`defi: no decision on ${market.id}: ${decision.reason}`);
         return;
       }
-      const limited = withinLimits(decision, budget);
+      // Code's edge rule first, then the spending limits.
+      const heldBy = edgeGate(decision.action, tip ? callOf(tip.text) : undefined, price);
+      const limited = heldBy ? { action: "hold" as const, amount: 0, cut: false } : withinLimits(decision, budget);
       let done: { hash: string; priceAfter: number; gasTinybars: bigint } | undefined;
       if (limited.action !== "hold") {
         done = await markets.trade(market.id, limited.action === "buy_yes" ? "yes" : "no", limited.amount);
@@ -112,6 +114,7 @@ export function createTrader({ db, town, markets, residentId, sellers, data, boo
         price,
         ...(tip ? { tipFrom: tip.from, tipQuestionId: tip.questionId } : {}),
         ...(done ? { priceAfter: done.priceAfter, txRef: done.hash } : {}),
+        ...(heldBy ? { heldBy } : {}),
       });
       log(`defi: ${residentId} ${limited.action} ${limited.amount} on ${market.id} at ${Math.round(price * 100)}%${limited.cut ? " (cut to the limit)" : ""}${done ? `: ${done.hash}` : ""}`);
     },

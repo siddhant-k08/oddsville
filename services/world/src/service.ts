@@ -5,7 +5,7 @@ import type { Effect } from "@oddsville/engine";
 import { createKeeper, ensProfile, etherscanTx, type Keeper, type Namer, type RecordStore } from "@oddsville/ens";
 import { noAsset, type HederaMarkets, type Venue } from "@oddsville/uniswap";
 import { assetDecimals, assetName, createDrainer, hashscanTopic, NETWORK, type Balances, type Submit, type TopicIds, fromBaseUnits } from "@oddsville/hedera";
-import type { About, WorldEvent } from "@oddsville/shared";
+import type { About, WorldEvent, Market } from "@oddsville/shared";
 import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
@@ -43,6 +43,29 @@ async function holdingOf(venue: Venue, residentId: string, marketId: string) {
   const held = (await venue.holdings([address])).get(address.toLowerCase());
   const tokens = (units: bigint | undefined) => Math.round(Number((units ?? 0n) / 10n ** 16n)) / 100;
   return { yes: tokens(held?.get(marketId)), no: tokens(held?.get(noAsset(marketId))) };
+}
+
+/**
+ * The broker's trading record: every decision, and for trades on settled markets whether the side won.
+ * Shares are worth 1 ODD if they won, 0 if not; `staked` is the ODD put in.
+ */
+export async function defiRecord(db: Db, markets: Market[]) {
+  const decisions = (await recentEvents(db, ["defi_decision"], 500)).flatMap((e) => (e.type === "defi_decision" ? [e] : []));
+  const outcome = new Map(markets.filter((m) => m.status === "resolved" && !m.cancelled).map((m) => [m.id, m.outcome]));
+  const settled = decisions.filter((d) => d.action !== "hold" && outcome.has(d.marketId));
+  const won = settled.filter((d) => (d.action === "buy_yes" ? "yes" : "no") === outcome.get(d.marketId));
+  return {
+    record: {
+      decisions: decisions.length,
+      held: decisions.filter((d) => d.action === "hold").length,
+      heldByCode: decisions.filter((d) => d.heldBy).length,
+      trades: decisions.length - decisions.filter((d) => d.action === "hold").length,
+      settled: settled.length,
+      won: won.length,
+      staked: decisions.reduce((sum, d) => sum + d.amount, 0),
+    },
+    decisions: decisions.slice(-50),
+  };
 }
 
 /** Most demo questions paid in an hour, whoever asks. */
@@ -288,7 +311,7 @@ export async function startService(options: Options) {
       if (adminToken) app.route("/", adminRoutes({ token: adminToken, db, town, log }));
       if (defi) {
         app.get("/defi", async (c) =>
-          c.json({ ...defi.contracts, trader: defi.markets.trader, pools: defi.markets.pools(), decisions: (await recentEvents(db, ["defi_decision"], 50)) }),
+          c.json({ ...defi.contracts, trader: defi.markets.trader, pools: defi.markets.pools(), ...(await defiRecord(db, town.view().markets)) }),
         );
       }
       if (uniswap) {

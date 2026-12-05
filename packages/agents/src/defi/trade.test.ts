@@ -4,7 +4,7 @@ import { createLlm } from "../llm/client";
 import { createFakeProvider } from "../llm/fake";
 import { heroWorld } from "../town/fixtures";
 import { createAgentsState } from "../town/mind";
-import { budgetFor, decideTrade, LIMITS, withinLimits } from "./trade";
+import { budgetFor, callOf, decideTrade, edgeGate, LIMITS, withinLimits } from "./trade";
 
 const world = heroWorld();
 const market = {
@@ -33,6 +33,19 @@ describe("spending limits", () => {
     expect(withinLimits({ action: "buy_yes", amount: 1 }, 10)).toMatchObject({ action: "hold", amount: 0 });
     expect(withinLimits({ action: "buy_yes", amount: 9 }, 0)).toMatchObject({ action: "hold" });
     expect(withinLimits({ action: "hold", amount: 20 }, 10)).toEqual({ action: "hold", amount: 0, cut: false });
+  });
+});
+
+describe("the edge rule", () => {
+  it("trades only with a tip, in its direction, while the price leaves room", () => {
+    expect(edgeGate("buy_yes", undefined, 0.3)).toMatch(/no tip/);
+    expect(edgeGate("buy_yes", "no", 0.3)).toMatch(/against/);
+    expect(edgeGate("buy_yes", "yes", 0.75)).toMatch(/no edge/);
+    expect(edgeGate("buy_no", "no", 0.25)).toMatch(/no edge/);
+    expect(edgeGate("buy_yes", "yes", 0.4)).toBeUndefined();
+    expect(edgeGate("buy_no", "no", 0.6)).toBeUndefined();
+    expect(edgeGate("hold", undefined, 0.5)).toBeUndefined();
+    expect([callOf("YES. He packed."), callOf("NO. Staying."), callOf("Maybe")]).toEqual(["yes", "no", undefined]);
   });
 });
 
