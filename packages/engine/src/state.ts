@@ -1,8 +1,8 @@
 import { LocationId, Market, Persona, RelationshipStatus, ResidentId } from "@oddsville/shared";
 import { z } from "zod";
 import { Clock, START_CLOCK } from "./clock";
-import { Driver } from "./drivers";
-import { seedFrom } from "./rng";
+import { Driver, planTrips } from "./drivers";
+import { createRng, seedFrom } from "./rng";
 
 export const BusinessConfig = z.object({
   location: LocationId,
@@ -60,6 +60,9 @@ export const World = z.object({
   drivers: z.array(Driver).default([]),
   /** Residents a leave driver sent to the city for good. */
   gone: z.array(ResidentId).default([]),
+  /** Planned days in the city, private until they happen, and the last day plans have been drawn for. */
+  trips: z.array(z.object({ residentId: ResidentId, day: z.number().int().min(1), confidant: ResidentId.optional() })).default([]),
+  plannedThrough: z.number().int().min(0).default(0),
   /** Businesses whose delivery did not come today. */
   shortages: z.array(LocationId).default([]),
 });
@@ -96,7 +99,7 @@ export function createWorld(input: z.input<typeof WorldConfig>): World {
   for (const business of config.businesses) [business.ownerId, ...business.staff].forEach(known);
   for (const driver of config.drivers) if (driver.kind === "leave") known(driver.residentId);
 
-  return {
+  const world: World = {
     clock: START_CLOCK,
     rng: seedFrom(config.seed),
     nextEventId: 1,
@@ -113,5 +116,11 @@ export function createWorld(input: z.input<typeof WorldConfig>): World {
     drivers: config.drivers,
     gone: [],
     shortages: [],
+    trips: [],
+    plannedThrough: 0,
   };
+  const rng = createRng(world.rng);
+  planTrips(world, rng);
+  world.rng = rng.state;
+  return world;
 }

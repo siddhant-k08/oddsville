@@ -89,7 +89,8 @@ describe("the Day 3 bakery market", () => {
   const endOfDay3 = 3 * TICKS_PER_DAY - 36;
 
   it("resolves yes, but not before Day 3, if everyone keeps to their routine", () => {
-    const { events } = run(createWorld(config), endOfDay3);
+    // No chance at all: no missed deliveries, trips or departures.
+    const { events } = run(createWorld({ ...config, drivers: [] }), endOfDay3);
     expect(events.find((e) => e.type === "business_status_changed")?.day).toBe(3);
   });
 

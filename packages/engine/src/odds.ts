@@ -1,6 +1,6 @@
 import type { Market, MarketCondition } from "@oddsville/shared";
-import { outsiderView } from "./drivers";
-import { seedFrom } from "./rng";
+import { outsiderView, planTrips } from "./drivers";
+import { createRng, seedFrom } from "./rng";
 import { findResident, type World } from "./state";
 import { step } from "./tick";
 
@@ -30,7 +30,10 @@ export function simulateOdds(world: World, condition: MarketCondition, closeDay:
   let yes = 0;
   for (let run = 0; run < runs; run++) {
     const future: World = structuredClone({ ...start, markets: [stub(condition, closeDay)] });
-    future.rng = seedFrom(`${world.rng}/${run}`);
+    // Each future draws its own plans: the real ones are not for outsiders to know.
+    const rng = createRng(seedFrom(`${world.rng}/${run}`));
+    planTrips(future, rng);
+    future.rng = rng.state;
     while (future.markets[0]?.status === "open") step(future, {});
     if (future.markets[0]?.outcome === "yes") yes += 1;
   }
@@ -46,7 +49,8 @@ function nothingLeadsThere(world: World, condition: MarketCondition): boolean {
   const resident = findResident(world, condition.residentId);
   if (!resident || resident.newcomer?.leaving || world.gone.includes(condition.residentId)) return false;
   if (resident.persona.routine.some((s) => s.at === condition.location)) return false;
-  return !world.drivers.some((d) => d.kind === "leave" && d.residentId === condition.residentId && condition.location === "city");
+  if (condition.location !== "city") return true;
+  return !world.drivers.some((d) => d.kind === "trips" || (d.kind === "leave" && d.residentId === condition.residentId));
 }
 
 /** Whether simulated odds make a market worth opening. */

@@ -48,7 +48,13 @@
       "kind": "supply",
       "location": "bakery",
       "chance": 0.8,
-      "note": "The miller delivers flour to the bakery on 4 days in 5. Without flour, a shift at the bakery does not bring the opening closer."
+      "note": "The miller delivers flour to the bakery on 4 days in 5. Without flour, a shift at the bakery does not bring the opening closer. An open bakery shuts on a morning without flour and needs six shifts to open again.",
+      "reopenShifts": 6
+    },
+    {
+      "kind": "trips",
+      "chance": 0.3,
+      "note": "Each resident may plan a day in the city, drawn two days ahead at 30% a day. Only they, and perhaps one person close to them, know. The town's pricer knows the chance but not the plans."
     }
   ]
 }

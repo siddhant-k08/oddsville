@@ -3,7 +3,7 @@ import { apply } from "./apply";
 import { advance } from "./clock";
 import { emit, type Context } from "./context";
 import { chargeRent } from "./economy";
-import { rollDrivers } from "./drivers";
+import { onTrip, rollDrivers } from "./drivers";
 import { closeMarkets } from "./markets";
 import { leaveTown } from "./newcomer";
 import { createRng } from "./rng";
@@ -66,7 +66,8 @@ export function step(draft: World, decisions: Decisions) {
   }
 
   for (const resident of draft.residents) {
-    if (resident.newcomer?.leaving || draft.gone.includes(resident.persona.id)) {
+    // Leaving for good, gone, or on a planned day in the city: they go there whatever else was decided.
+    if (resident.newcomer?.leaving || draft.gone.includes(resident.persona.id) || onTrip(draft, resident.persona.id)) {
       if (resident.location !== "city") apply(ctx, resident, { type: "move", to: "city" });
     } else if (Object.hasOwn(decisions, resident.persona.id)) {
       decide(ctx, resident, decisions[resident.persona.id]);

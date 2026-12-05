@@ -70,10 +70,11 @@ describe("simulated odds", () => {
     expect(simulateOdds(town, city, 3, 40)).toBe(simulateOdds(town, city, 3, 40));
   });
 
-  it("prices the hero town's stories inside the band, and a driverless trip far below it", () => {
+  it("prices the hero town's stories inside the band, and a trip with no cause far below it", () => {
     const dev = simulateOdds(town, { kind: "resident_location", residentId: "dev", location: "city" }, 4);
     const bakery = simulateOdds(town, { kind: "business_open", residentId: "mara", day: 3 }, 3);
-    const mara = simulateOdds(town, { kind: "resident_location", residentId: "mara", location: "city" }, 3);
+    const calm = createWorld({ ...config, drivers: config.drivers?.filter((d) => d.kind !== "trips") });
+    const mara = simulateOdds(calm, { kind: "resident_location", residentId: "mara", location: "city" }, 3);
     expect(inBand(dev)).toBe(true);
     expect(inBand(bakery)).toBe(true);
     expect(mara).toBeLessThan(0.15);

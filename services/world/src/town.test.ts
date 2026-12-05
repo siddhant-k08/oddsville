@@ -17,7 +17,10 @@ beforeEach(async () => {
   await scratch.reset();
 });
 
-const { config, scenario } = heroScenario();
+const hero = heroScenario();
+const { scenario } = hero;
+/** Without chance trips, so each test knows what the town will do; trips are tested in the engine. */
+const config = { ...hero.config, drivers: hero.config.drivers?.filter((d) => d.kind !== "trips") };
 const open = (fake = fakeBrain()) => openTown({ db: scratch.db, config, brain: fake.brain });
 const TO_SEVEN = 6; // ticks from 06:00 to 07:00, when the first resident wakes
 

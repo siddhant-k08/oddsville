@@ -62,7 +62,7 @@ import {
   type Trade,
   type VisitorTrade,
   type ScriptedAnswer,
-  type WorldConfig,
+  WorldConfig,
 } from "@oddsville/engine";
 import { recordEvents } from "@oddsville/hedera";
 import type { TownFacts } from "@oddsville/ens";
@@ -99,7 +99,12 @@ type Options = {
 
 async function restore(db: Db, config: WorldConfig): Promise<z.infer<typeof Saved> & { fresh?: boolean }> {
   const stored = await loadState(db, KEY);
-  if (stored !== undefined) return Saved.parse(stored);
+  if (stored !== undefined) {
+    const saved = Saved.parse(stored);
+    // The scenario decides what moves the stories, so a town saved earlier takes the drivers as they are now.
+    saved.world.drivers = WorldConfig.parse(config).drivers;
+    return saved;
+  }
   if (await hasEvents(db)) {
     throw new Error("this database already holds a town's events but no saved town; use a fresh database");
   }

@@ -1,4 +1,4 @@
-import { activeStep, hourOf, ITEMS, relationshipOf, type Resident, type World } from "@oddsville/engine";
+import { activeStep, hourOf, ITEMS, plansKnownTo, relationshipOf, type Resident, type World } from "@oddsville/engine";
 import { LocationId } from "@oddsville/shared";
 import type { AgentsState } from "./mind";
 
@@ -44,6 +44,7 @@ export function describeResident(world: World, state: AgentsState, resident: Res
     `goals: ${persona.goals.join("; ")}`,
     `secrets: ${persona.secrets.map((s) => s.fact).join(" ")}`,
     `relationships: ${relationships}`,
+    ...(plansKnownTo(world, persona.id).length > 0 ? [`private plans (as secret as your secrets): ${plansKnownTo(world, persona.id).join(". ")}.`] : []),
     `now: at ${location}; routine says ${block.activity} at ${block.at}; workplace ${persona.workplace}; money ${money}`,
     ...(resident.lastWorkHour === hourOf(world.clock) ? ["shift this hour: already worked, so do not choose work"] : []),
     here.length > 0 ? `here with you: ${here.join(", ")}` : "you are alone",
