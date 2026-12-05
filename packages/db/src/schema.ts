@@ -109,7 +109,7 @@ export const ledger = pgTable(
     id: serial("id").primaryKey(),
     agent: text("agent").notNull(),
     kind: text("kind", { enum: ["revenue", "cost"] }).notNull(),
-    item: text("item", { enum: ["answer_sale", "receipt_fee", "tip", "trade_gas", "refund_in", "refund_out"] }).notNull(),
+    item: text("item", { enum: ["answer_sale", "receipt_fee", "tip", "trade_gas", "refund_in", "refund_out", "data_purchase"] }).notNull(),
     asset: text("asset").notNull(),
     amount: text("amount").notNull(),
     counterparty: text("counterparty").notNull(),

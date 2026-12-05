@@ -10,6 +10,7 @@ import type { FacilitatorClient } from "@x402/core/server";
 import type { Hono } from "hono";
 import { demoRoutes, type Pay, type PayTip } from "./ask/demo";
 import { createRefunder } from "./tips/refunder";
+import { createPartnerBuyer, type Partner } from "./partners/buyer";
 import { createBettors, type BettorDesk } from "./bettors";
 import { agentFileRoutes } from "./agent-files";
 import { reckoning } from "./reckoning";
@@ -87,6 +88,8 @@ export type AskOptions = {
   demo?: { pay: Pay & { tip?: PayTip }; perHour: number };
   /** Our demo wallet's account, whose tips are refunded to the visitor's guest wallet. */
   demoPayer?: string;
+  /** Other teams' agents the broker buys from, and how it pays them. */
+  partners?: { list: Partner[]; pay: Parameters<typeof createPartnerBuyer>[0]["pay"]; everyMs: number };
   /** Sends a missed tip's price back from the resident's own Hedera account. */
   refundUsdc?: (residentId: string, to: string, amount: bigint) => Promise<string>;
   /** Gives the scenario's broker an account and books of their own. */
@@ -401,6 +404,19 @@ export async function startService(options: Options) {
         })
       : undefined;
 
+  const partnerBuyer =
+    broker && ask?.partners && ask.partners.list.length > 0
+      ? createPartnerBuyer({
+          partners: ask.partners.list,
+          pay: ask.partners.pay,
+          everyMs: ask.partners.everyMs,
+          book: broker.record,
+          remember: (note) => town.remember(broker.residentId, note),
+          log,
+        })
+      : undefined;
+  const partnerLoop = partnerBuyer ? createLoop({ run: partnerBuyer.run, delayMs: () => 60_000, onError: (e) => log(`partners: ${describeError(e)}`) }) : undefined;
+
   const trader = broker
     ? createLoop({ run: broker.buyTip, delayMs: () => BROKER_MS, onError: (e) => log(`broker: ${describeError(e)}`) })
     : undefined;
@@ -437,7 +453,7 @@ export async function startService(options: Options) {
   return {
     port: server.port,
     async stop() {
-      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), bettorLoop?.stop(), hedera?.stop(), records?.stop(), markets?.stop()]);
+      await Promise.all([ticker.stop(), sender.stop(), trader?.stop(), refunds?.stop(), bettorLoop?.stop(), partnerLoop?.stop(), hedera?.stop(), records?.stop(), markets?.stop()]);
       await server.close();
       // A slow model is not worth waiting for: its residents will think again after a restart.
       await Promise.race([town.idle(), new Promise((done) => setTimeout(done, GRACE_MS).unref())]);

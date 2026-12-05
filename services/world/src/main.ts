@@ -11,7 +11,8 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { MIN_TOKEN } from "./admin";
 import { askConfig } from "./ask/config";
-import { hederaPayer } from "./ask/demo";
+import { hederaPayer, partnerPayer } from "./ask/demo";
+import { partnersFrom } from "./partners/buyer";
 import { worldConfig } from "./config";
 import { maxPrice } from "./broker/pricing";
 import { ensConfig } from "./ens";
@@ -88,6 +89,10 @@ function paidQuestions(): AskOptions | undefined {
     accounts,
     publicUrl: process.env.ENS_PUBLIC_URL || "https://oddsville-world.onrender.com",
     ...(refundUsdc ? { refundUsdc } : {}),
+    // Other teams' agents the broker buys from; only the deployed town spends on them unless asked.
+    ...(broker && (walletSpace(process.env) === undefined || process.env.DEFI_BUY_TIPS === "true")
+      ? { partners: { list: partnersFrom(process.env.EXTERNAL_AGENTS), pay: partnerPayer({ accountId: broker.id, privateKey: broker.key }), everyMs: Number(process.env.EXTERNAL_AGENTS_EVERY_MIN || 120) * 60_000 } }
+      : {}),
     ...(demo ? { demoPayer: demo.id } : {}),
     // Money moving between the residents' own accounts is the town's, never revenue.
     ownAccounts: [...price.ownAccounts, ...Object.values(accounts)],

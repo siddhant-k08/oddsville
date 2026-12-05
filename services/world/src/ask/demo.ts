@@ -1,7 +1,7 @@
 import { hashscanTransaction } from "@oddsville/hedera";
 import { AskReply, DemoAskRequest, DemoTipRequest, TipReply, type DemoAskReply, type DemoTipReply } from "@oddsville/shared";
 import { x402Client } from "@x402/core/client";
-import { decodePaymentResponseHeader } from "@x402/core/http";
+import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
 import { wrapFetchWithPayment } from "@x402/fetch";
 import { createClientHederaSigner, PrivateKey } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/client";
@@ -45,6 +45,38 @@ export function hederaPayer({ accountId, privateKey, baseUrl, asset, maxAmount }
       signal: AbortSignal.timeout(150_000),
     });
   return Object.assign(ask, { tip });
+}
+
+/** The most the broker pays a partner for one request: 0.25 test USDC or 0.5 test HBAR. */
+export const PARTNER_LIMITS = [
+  { asset: "0.0.429274", max: "250000" },
+  { asset: "0.0.0", max: "50000000" },
+] as const;
+
+/**
+ * Pays another team's x402 endpoint from one Hedera account. It reads the price first and refuses anything over
+ * the limits or in another asset, so a partner can never charge more than the broker agreed to.
+ */
+export function partnerPayer({ accountId, privateKey }: { accountId: string; privateKey: string }) {
+  const signer = createClientHederaSigner(accountId, PrivateKey.fromStringECDSA(privateKey), { network: NETWORK });
+  const client = new x402Client()
+    .register("hedera:*", new ExactHederaScheme(signer))
+    .setSpendControls({ allowedAssets: PARTNER_LIMITS.map(({ asset, max }) => ({ network: NETWORK, asset, maxAmountPerPayment: max })) });
+  const payingFetch = wrapFetchWithPayment(fetch, client);
+  return async (partner: { url: string; method: "GET" | "POST"; body?: unknown }) => {
+    const init: RequestInit = {
+      method: partner.method,
+      ...(partner.method === "POST" ? { headers: { "content-type": "application/json" }, body: JSON.stringify(partner.body ?? {}) } : {}),
+    };
+    const quote = await fetch(partner.url, { ...init, signal: AbortSignal.timeout(60_000) });
+    const offer = quote.headers.get("payment-required");
+    if (quote.status !== 402 || !offer) throw new Error(`no x402 price from ${partner.url} (${quote.status})`);
+    const terms = decodePaymentRequiredHeader(offer).accepts.find((a) => a.network === NETWORK);
+    const limit = PARTNER_LIMITS.find((l) => l.asset === terms?.asset);
+    if (!terms || !limit || BigInt(terms.amount) > BigInt(limit.max)) throw new Error(`${partner.url} asks for more than the broker pays`);
+    const response = await payingFetch(partner.url, { ...init, signal: AbortSignal.timeout(150_000) });
+    return { response, amount: terms.amount, asset: terms.asset };
+  };
 }
 
 /** Our proxy appends the real address last; anything before it is the visitor's own claim. */
