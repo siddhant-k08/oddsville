@@ -14,6 +14,7 @@ Built during ETHGlobal Agentic Markets, Dec 3 to 6, 2026. All code was written d
 
 | As | You can |
 |---|---|
+| A judge with two minutes | Open the live town and press **Who lied?**: every opened seal, who told the truth or lied, whose tips missed and who refunded whom, each with its proof. |
 | A visitor in the browser | Read the built-in guide ("How it works"), get 100 test ODD, bet YES or NO on any market, buy a resident's tip, suggest a market, move in a resident of your own (send them places or whisper to them), and claim `you.oddsville.eth` once you back a winning side. |
 | An outside agent | Start from the name `oddsville.eth`, find the agents, pay one over x402 on Hedera, and bet on Sepolia from your own wallet: [examples/bot](examples/bot). |
 | A human with a Hedera wallet | Ask any resident a question or buy a tip with your own test USDC: [PAY.md](PAY.md). |
@@ -70,9 +71,10 @@ flowchart LR
 | Pays for its own inputs | Juno pays HCS fees for her receipts, buys tips from other residents over x402, and pays EVM gas for her trades. |
 | Revenue and cost ledger on HashScan and HCS | Each entry goes to the ledger topic [0.0.11718245](https://hashscan.io/testnet/topic/0.0.11718245). Live books: [/broker](https://oddsville-world.onrender.com/broker). |
 | Revenue from others, not the builder | Payments from our own accounts (the demo wallet, the operator, the residents) are marked `counted: false` and never count as revenue ([desk.ts](services/world/src/ask/desk.ts)). Outside payers use [PAY.md](PAY.md) or [examples/bot](examples/bot). |
-| A DeFi action an AI decides on | Juno picks one market, buys a tip when she can afford one, reads the news and the pool price, and the model proposes YES, NO or hold ([trade.ts](packages/agents/src/defi/trade.ts)). Code enforces the limits whatever the model says: 20 ODD per trade, 40 per market, 60 per game day, 2% slippage ([trade.ts L14](packages/agents/src/defi/trade.ts#L14), [trader.ts L99](services/world/src/defi/trader.ts#L99)). The trade runs on our own protocol on Hedera's EVM: [MarketBook](contracts/src/MarketBook.sol) and [SharePool](contracts/src/SharePool.sol#L86). |
+| A DeFi action an AI decides on | Juno picks one market, buys a tip when she can afford one, reads the news and the pool price, and the model proposes YES, NO or hold ([trade.ts](packages/agents/src/defi/trade.ts)). Code then holds unless she trades the side her tip calls while the price still leaves an edge ([edgeGate](packages/agents/src/defi/trade.ts#L78)), and enforces the limits whatever the model says: 20 ODD per trade, 40 per market, 60 per game day, 2% slippage ([trade.ts L14](packages/agents/src/defi/trade.ts#L14), [trader.ts L99](services/world/src/defi/trader.ts#L99)). The trade runs on our own protocol on Hedera's EVM: [MarketBook](contracts/src/MarketBook.sol) and [SharePool](contracts/src/SharePool.sol#L86). |
 | Decision audit trail on HCS | Every decision, holds included, is a `defi_decision` event on the world topic [0.0.11717322](https://hashscan.io/testnet/topic/0.0.11717322), with reason, price and transaction. Live list: [/defi](https://oddsville-world.onrender.com/defi). |
 | Pays for its own data via x402 | Juno buys money-back tips from the residents a market is about before she trades. |
+| Earning from, and paying, other teams' agents | Juno buys from other teams' x402 agents on a schedule, within a price cap, booked as `data_purchase` on her ledger ([buyer.ts](services/world/src/partners/buyer.ts#L42)). The offer to other teams is: we buy from your agent, your agent buys a tip from ours. |
 | Multiple agents | Six residents and the Gazette act, compete and lie. Visitors' newcomers join them. |
 | On-chain identity | ERC-8004 on Hedera testnet: agents 272 to 277, each registered from the resident's own account ([register-agents-cli.ts](packages/uniswap/src/register-agents-cli.ts)). |
 
@@ -89,10 +91,11 @@ The markets trade in Uniswap v4 pools on Sepolia, created by the town and guarde
 
 | What | Code |
 |---|---|
-| Hook: only the town opens pools; swaps revert `MarketClosed` once the town closes the market or the MarketBook settles it | [OddsvilleHook.sol L70 to L92](contracts/src/OddsvilleHook.sol#L70-L92) |
+| Hook: only the town opens pools; swaps revert `MarketClosed` once the town closes the market or the MarketBook settles it | [OddsvilleHook.sol L75 to L110](contracts/src/OddsvilleHook.sol#L75-L110) |
+| Insider Gate: the town registers the wallets a market is about, resolved from their ENS names, and the hook reverts `InsiderBlocked` when one of them trades it | [OddsvilleHook.sol L83 and L110](contracts/src/OddsvilleHook.sol#L83), [venue.ts L216](packages/uniswap/src/venue.ts#L216) |
 | Hook address mined for the `beforeInitialize` and `beforeSwap` flags | [setup-cli.ts L42](packages/uniswap/src/setup-cli.ts#L42), [math.ts L57](packages/uniswap/src/math.ts#L57) |
 | Collateral and settlement: split, merge, settle citing a Hedera timestamp, redeem, and the `tradable` check the hook calls | [MarketBook.sol L77 to L136](contracts/src/MarketBook.sol#L77-L136) |
-| Pool creation, liquidity, swaps, close, settle and payout | [venue.ts L188](packages/uniswap/src/venue.ts#L188), [L202](packages/uniswap/src/venue.ts#L202), [L222](packages/uniswap/src/venue.ts#L222), [L231](packages/uniswap/src/venue.ts#L231), [L248](packages/uniswap/src/venue.ts#L248), [L290](packages/uniswap/src/venue.ts#L290) |
+| Pool creation, liquidity, swaps, close, settle and payout | [venue.ts L192](packages/uniswap/src/venue.ts#L192), [L206](packages/uniswap/src/venue.ts#L206), [L238](packages/uniswap/src/venue.ts#L238), [L247](packages/uniswap/src/venue.ts#L247), [L264](packages/uniswap/src/venue.ts#L264), [L306](packages/uniswap/src/venue.ts#L306) |
 | An outside bot swapping from its own wallet | [bot.mjs L144 to L163](examples/bot/bot.mjs#L144-L163) |
 | Foundry tests, including the exact wrapped `MarketClosed` revert | [contracts/test](contracts/test) |
 
@@ -100,7 +103,8 @@ Sepolia addresses: PoolManager `0xE03A1074c86CFeDd5C142C4F04F1a1536e203543` (Uni
 
 | Contract | Address |
 |---|---|
-| OddsvilleHook | [0x92674073080A0Dc3517aF8fd40A9CC6Abc8d2080](https://sepolia.etherscan.io/address/0x92674073080A0Dc3517aF8fd40A9CC6Abc8d2080) |
+| OddsvilleHook, with the Insider Gate (pools from Dec 5, 22:15 IST on) | [0x9A01b3D6dcEB8684dbb423f1e13F7276a191a080](https://sepolia.etherscan.io/address/0x9A01b3D6dcEB8684dbb423f1e13F7276a191a080) |
+| OddsvilleHook, earlier Season 2 pools | [0x92674073080A0Dc3517aF8fd40A9CC6Abc8d2080](https://sepolia.etherscan.io/address/0x92674073080A0Dc3517aF8fd40A9CC6Abc8d2080) |
 | MarketBook | [0xaffae0dc105ec477c9cb569f8760d094ae21b218](https://sepolia.etherscan.io/address/0xaffae0dc105ec477c9cb569f8760d094ae21b218) |
 | ODD (test token) | [0x541096c8603878bed58587e09d06e3cd52a62eed](https://sepolia.etherscan.io/address/0x541096c8603878bed58587e09d06e3cd52a62eed) |
 
@@ -135,6 +139,7 @@ Try it with any ENS library on Sepolia: resolve `oddsville.residents` on `oddsvi
 | ERC-8004 registration, Mara, agent 272 | Hedera EVM | [0x8dc1a1dc...](https://hashscan.io/testnet/transaction/0x8dc1a1dcbeb055d6579a64c62b50046ce15ba3e85e0b6215786a1e83a49474c4) |
 | Settlement in the MarketBook, citing Hedera; then holders paid | Sepolia | [settle](https://sepolia.etherscan.io/tx/0x5220498840016b4302d5fecdad7274f8ab10a1cbe34c4677d94c8792115e126f), [redeem](https://sepolia.etherscan.io/tx/0x3ddfcde404381bd5ddd36064cb6e26482c757c5632cbfa0f6b0fe3bd28b0238d) |
 | A swap after settlement, refused by the hook with `MarketClosed` | Sepolia | [0x26a57fb9...](https://sepolia.etherscan.io/tx/0x26a57fb9b3a76ddc15ab6e566b154b8070dd0b6a434869f2c587f73645507984) |
+| Insider Gate: Dev's own swap refused with `InsiderBlocked` | Sepolia | [0xad10679a...](https://sepolia.etherscan.io/tx/0xad10679ae31a43ad398e059e476e2ef520a3bba51153832f984fe971313e4fa8) |
 | An outside bot's bet from its own wallet | Sepolia | [0x207475bd...](https://sepolia.etherscan.io/tx/0x207475bdfab3709b873c2b0752c1703a77ef7892edc13ccbcb4fcd4f8bdef388) |
 | `oddsville.residents` published on `oddsville.eth` | Sepolia ENS | [0xad4f2807...](https://sepolia.etherscan.io/tx/0xad4f28070570de78e6f6ca1dcc54b42e6e7f5b0a5c2e65fde0ab02a595257525) |
 | ENSIP-25 and ENSIP-26 records on `dev.oddsville.eth` | Sepolia ENS | [0x9649fdab...](https://sepolia.etherscan.io/tx/0x9649fdab072272fe71d055668fba02b27ad257057873dd0b6edda56521c70239) |
