@@ -51,7 +51,7 @@ const LIQUIDITY_TOKENS = Number(LIQUIDITY / UNIT);
 
 export type Contracts = { odd: Address; hook: Address; book: Address };
 export type Proof = {
-  feature: "uniswap_pool" | "uniswap_swap" | "uniswap_close" | "market_split" | "market_settle" | "market_redeem";
+  feature: "uniswap_pool" | "uniswap_swap" | "uniswap_close" | "uniswap_insiders" | "market_split" | "market_settle" | "market_redeem";
   hash: Hex;
 };
 /** A token the town gave away: "odd" for the dollar. */
@@ -70,6 +70,10 @@ type Options = {
   onGift?: (gift: Gift) => Promise<void> | void;
   /** Keeps this run's markets apart from other runs' in the shared MarketBook, e.g. "season-2". */
   namespace: string;
+  /** The wallet on an agent's ENS name, for the Insider Gate; the derived wallet when the name has none. */
+  insiderOf?: (residentId: string) => Promise<Address | undefined>;
+  /** Whether this run's hook has the Insider Gate (pools made with an older hook do not). */
+  insiderGate?: boolean;
   /** Visitor wallets, so a settled market pays them out too. */
   holders?: () => Promise<Address[]>;
 };
@@ -204,6 +208,18 @@ export async function createVenue(options: Options) {
       );
       pool = await update(market.id, { liquidity: true });
     }
+    if (options.insiderGate && !pool.insidersTx && same(key.hooks, deployment.hook)) {
+      const insiders = await Promise.all(
+        market.subjects.map(async (id) => (await options.insiderOf?.(id).catch(() => undefined)) ?? residentAccount(id).address),
+      );
+      const receipt = await confirm(town, () =>
+        townWallet.writeContract({ address: deployment.hook, abi: hookAbi, functionName: "setInsiders", args: [key, insiders] }),
+        "set insiders",
+      );
+      pool = await update(market.id, { insidersTx: receipt.transactionHash });
+      await options.onProof?.({ feature: "uniswap_insiders", hash: receipt.transactionHash });
+      log(`uniswap: ${market.id} insiders ${market.subjects.join(", ")}: ${receipt.transactionHash}`);
+    }
     for (const residentId of [...residents].filter((id) => !pool?.funded.includes(id))) {
       const account = residentAccount(residentId);
       await topUpGas(account.address);
@@ -219,7 +235,7 @@ export async function createVenue(options: Options) {
     const pool = pools[market.id];
     if (!ready(pool)) return;
     const receipt = await confirm(town, () =>
-      townWallet.writeContract({ address: deployment.hook, abi: hookAbi, functionName: "close", args: [pool.key, hederaRef] }),
+      townWallet.writeContract({ address: pool.key.hooks, abi: hookAbi, functionName: "close", args: [pool.key, hederaRef] }),
       "close",
     );
     await update(market.id, { closedTx: receipt.transactionHash });
@@ -299,6 +315,31 @@ export async function createVenue(options: Options) {
     })();
   }
 
+  /** Sends a swap without checking first, so a refusal is recorded on chain. Returns the hook's error, decoded. */
+  async function sendUnchecked(marketId: string, residentId: string) {
+    const pool = pools[marketId];
+    if (!ready(pool)) throw new Error(`no pool for ${marketId}`);
+    const account = residentAccount(residentId);
+    await approveOnce(account, deployment.odd, SEPOLIA_V4.swapRouter);
+    const args = swapArgs(pool, deployment.odd, UNIT);
+    const reason = await client
+      .simulateContract({ account, address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args })
+      .then(() => "none: the swap would succeed")
+      .catch((error: unknown) => describeRevert(error));
+    const hash = await walletOf(account).writeContract({ address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args, gas: 300_000n });
+    const receipt = await client.waitForTransactionReceipt({ hash });
+    return { hash, status: receipt.status, reason };
+  }
+
+  async function gated(trade: { residentId: string; marketId: string; side: Side; amount: number }) {
+    if (residents.has(trade.residentId) && pools[trade.marketId]?.insidersTx) {
+      const blocked = await client.readContract({ address: deployment.hook, abi: hookAbi, functionName: "insider", args: [pools[trade.marketId]?.poolId as Hex, residentAccount(trade.residentId).address] });
+      if (!blocked) return tradeAs(residentAccount(trade.residentId), trade);
+      log(`uniswap: ${trade.residentId} may not trade ${trade.marketId}, a market about them`);
+    }
+    return undefined;
+  }
+
   function swapArgs(pool: Pool & { key: NonNullable<Pool["key"]> }, payWith: Address, amount: bigint) {
     const zeroForOne = same(payWith, pool.key.currency0);
     const limits = bandLimits(pool.yesIsToken0);
@@ -335,7 +376,8 @@ export async function createVenue(options: Options) {
       }),
     /** A resident's bet: YES buys YES shares with dollars; NO splits dollars and sells the YES half, keeping NO. */
     trade: (trade: { residentId: string; marketId: string; side: Side; amount: number }) =>
-      residents.has(trade.residentId) ? tradeAs(residentAccount(trade.residentId), trade) : Promise.resolve(undefined),
+      // The Insider Gate would refuse it on chain; nothing is sent.
+      residents.has(trade.residentId) && !pools[trade.marketId]?.insidersTx ? tradeAs(residentAccount(trade.residentId), trade) : gated(trade),
     /** A visitor's bet from their guest wallet. */
     tradeAsGuest: (token: string, trade: { marketId: string; side: Side; amount: number }) => tradeAs(guestAccount(token), trade),
     guestAddress: (token: string) => guestAccount(token).address,
@@ -403,26 +445,8 @@ export async function createVenue(options: Options) {
      * Sends a swap into a closed market without checking first, so the refusal is recorded on chain.
      * Returns the transaction and the hook's error, decoded.
      */
-    tryClosed: (marketId: string, residentId: string) =>
-      (async () => {
-        const pool = pools[marketId];
-        if (!ready(pool)) throw new Error(`no pool for ${marketId}`);
-        const account = residentAccount(residentId);
-        const args = swapArgs(pool, deployment.odd, UNIT);
-        const reason = await client
-          .simulateContract({ account, address: SEPOLIA_V4.swapRouter, abi: swapRouterAbi, functionName: "swap", args })
-          .then(() => "none: the swap would succeed")
-          .catch((error: unknown) => describeRevert(error));
-        const hash = await walletOf(account).writeContract({
-          address: SEPOLIA_V4.swapRouter,
-          abi: swapRouterAbi,
-          functionName: "swap",
-          args,
-          gas: 300_000n,
-        });
-        const receipt = await client.waitForTransactionReceipt({ hash });
-        return { hash, status: receipt.status, reason };
-      })(),
+    tryInsider: (marketId: string, residentId: string) => sendUnchecked(marketId, residentId),
+    tryClosed: (marketId: string, residentId: string) => sendUnchecked(marketId, residentId),
   };
 }
 export type Venue = Awaited<ReturnType<typeof createVenue>>;

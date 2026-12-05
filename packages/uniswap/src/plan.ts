@@ -15,6 +15,8 @@ export const Pool = z.object({
   poolId: Hash.optional(),
   initialized: z.boolean().default(false),
   liquidity: z.boolean().default(false),
+  /** The Insider Gate: the wallets of the agents this market is about may not trade it. */
+  insidersTx: Hash.optional(),
   /** Residents given dollars, gas and leave to trade here. */
   funded: z.array(z.string()).default([]),
   closedTx: Hash.optional(),

@@ -1,6 +1,6 @@
 import { llmFromEnv } from "@oddsville/agents";
 import { addGift, addProofLink, listGuests, loadState, openDb, saveState } from "@oddsville/db";
-import { agentKey, asKey, createNamer, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
+import { agentKey, asKey, createNamer, ensAddress, Deployment, ensStore, etherscanTx, loadDeployment } from "@oddsville/ens";
 import { z } from "zod";
 import { createHederaMarkets, createVenue, loadDeployment as loadPoolContracts, loadHederaDeployment, SEPOLIA_V4, spaceSeed, walletSpace } from "@oddsville/uniswap";
 import { heroScenario, TICK_MS } from "@oddsville/engine";
@@ -144,7 +144,7 @@ const ens = await records();
 
 /** Markets on Uniswap v4. Only the deployed town writes there, like ENS. */
 async function markets() {
-  const { odd, hook, book } = loadPoolContracts();
+  const { odd, hook, book, insiderGate } = loadPoolContracts();
   const { SEPOLIA_RPC_URL: rpcUrl, SEPOLIA_DEPLOYER_KEY: key, ENS_AGENT_SEED: seed } = process.env;
   if (process.env.UNISWAP_WRITE !== "true" || !odd || !hook || !book || !rpcUrl || !key || !seed) return undefined;
   const space = walletSpace(process.env);
@@ -161,6 +161,9 @@ async function markets() {
     log,
     onProof: ({ feature, hash }) => addProofLink(database.db, { feature, network: "sepolia", ref: hash, url: etherscanTx(hash) }),
     onGift: (gift) => addGift(database.db, gift),
+    insiderGate: insiderGate === true,
+    // The Insider Gate binds the wallet each agent's own ENS name declares.
+    insiderOf: (residentId: string) => ensAddress(rpcUrl, `${residentId}.${process.env.ENS_PARENT_NAME || "oddsville.eth"}`),
     holders: async () => (await listGuests(database.db)).map((g) => g.address as `0x${string}`),
   });
   return { venue, contracts: { odd, hook, book, swapRouter: SEPOLIA_V4.swapRouter } };

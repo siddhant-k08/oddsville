@@ -14,6 +14,12 @@ export const asKey = (raw: string): Hex => (raw.startsWith("0x") ? raw : `0x${ra
 export const etherscanTx = (hash: string): string => `https://sepolia.etherscan.io/tx/${hash}`;
 export const ensProfile = (name: string): string => `https://sepolia.app.ens.domains/${name}`;
 
+/** The address an ENS name resolves to, through the Universal Resolver like any client. */
+export async function ensAddress(rpcUrl: string, name: string): Promise<`0x${string}` | undefined> {
+  const reader = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+  return (await reader.getEnsAddress({ name: normalize(name) })) ?? undefined;
+}
+
 type Options = {
   rpcUrl: string;
   deployment: Deployment;

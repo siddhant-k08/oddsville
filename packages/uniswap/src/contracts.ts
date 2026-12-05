@@ -36,6 +36,7 @@ export const erc20Abi = parseAbi([
 export const revertAbi = parseAbi([
   "error WrappedError(address target, bytes4 selector, bytes reason, bytes details)",
   "error MarketClosed(bytes32 poolId)",
+  "error InsiderBlocked(bytes32 poolId, address trader)",
   "error NotTown()",
 ]);
 
@@ -82,6 +83,8 @@ export const hookAbi = parseAbi([
   "constructor(address poolManager, address town, address book)",
   `function close(${KEY} key, string hederaRef)`,
   "function closed(bytes32 poolId) view returns (bool)",
+  `function setInsiders(${KEY} key, address[] insiders)`,
+  "function insider(bytes32 poolId, address trader) view returns (bool)",
   "event MarketShut(bytes32 indexed poolId, string hederaRef)",
 ]);
 

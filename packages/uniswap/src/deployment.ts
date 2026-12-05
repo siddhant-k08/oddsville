@@ -11,6 +11,10 @@ export const Deployment = z.object({
   /** MarketBook: collateral, settlement and redemption for every market. */
   book: Address.optional(),
   salt: z.string().optional(),
+  /** Hooks used before this one; their pools keep trading behind them. */
+  previousHooks: z.array(Address).optional(),
+  /** Whether the current hook has the Insider Gate. */
+  insiderGate: z.boolean().optional(),
   /** Season 1 contracts, kept for the README's proof table. */
   season1: z.object({ odd: Address, hook: Address }).optional(),
 });

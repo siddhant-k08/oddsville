@@ -96,6 +96,30 @@ contract OddsvilleHookTest is Test, Deployers {
         swap(market, false, -1e15, ZERO_BYTES);
     }
 
+    function test_blocksAnInsiderButNotOthers() public {
+        address dev = address(0xD0E);
+        address[] memory insiders = new address[](1);
+        insiders[0] = dev;
+        vm.expectEmit(true, false, false, true, address(hook));
+        emit OddsvilleHook.InsidersSet(key.toId(), insiders);
+        hook.setInsiders(key, insiders);
+        assertTrue(hook.insider(key.toId(), dev));
+
+        swap(key, true, -1e15, ZERO_BYTES);
+        bytes memory reason = abi.encodeWithSelector(OddsvilleHook.InsiderBlocked.selector, key.toId(), dev);
+        vm.expectRevert(wrapped(IHooks.beforeSwap.selector, reason));
+        vm.prank(address(this), dev);
+        swap(key, true, -1e15, ZERO_BYTES);
+    }
+
+    function test_onlyTheTownNamesInsiders() public {
+        address[] memory insiders = new address[](1);
+        insiders[0] = address(1);
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(OddsvilleHook.NotTown.selector);
+        hook.setInsiders(key, insiders);
+    }
+
     function test_onlyThePoolManagerCallsTheHook() public {
         vm.expectRevert(OddsvilleHook.NotPoolManager.selector);
         IPoolManager.SwapParams memory params =

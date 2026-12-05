@@ -16,7 +16,7 @@ const env = z
   .object({ SEPOLIA_RPC_URL: z.url(), SEPOLIA_DEPLOYER_KEY: z.string().min(64), ENS_AGENT_SEED: z.string().min(64) })
   .parse(process.env);
 const id = process.argv[2] ?? "rehearsal-1";
-const { odd, hook, book } = loadDeployment();
+const { odd, hook, book, insiderGate } = loadDeployment();
 if (!odd || !hook || !book) throw new Error("run pnpm uniswap:setup first");
 let saved: Pools = {};
 const venue = await createVenue({
@@ -24,6 +24,7 @@ const venue = await createVenue({
   deployment: { odd, hook, book },
   townKey: asKey(env.SEPOLIA_DEPLOYER_KEY),
   seed: spaceSeed(asKey(env.ENS_AGENT_SEED), "rehearsal"),
+  insiderGate: insiderGate === true,
   namespace: `rehearsal/${id}`,
   residents: ["dev", "juno"],
   load: async () => saved,
@@ -50,6 +51,9 @@ const yes = await venue.trade({ residentId: "juno", marketId: id, side: "yes", a
 console.log(`juno bought YES: ${yes ? `${yes.priceAfter.toFixed(3)} ${etherscanTx(yes.hash)}` : "no trade"}`);
 const no = await venue.trade({ residentId: "dev", marketId: id, side: "no", amount: 20 });
 console.log(`dev bought NO: ${no ? `${no.priceAfter.toFixed(3)} ${etherscanTx(no.hash)}` : "no trade"}`);
+// The market is about Dev: the Insider Gate refuses his swap on chain.
+const insider = await venue.tryInsider(id, "dev");
+console.log(`dev's own swap: ${insider.status}, ${insider.reason} ${etherscanTx(insider.hash)}`);
 const dev = venue.residentAddress("dev");
 const before = (await venue.holdings([dev])).get(dev.toLowerCase());
 console.log(`dev holds ${before?.get("odd")} ODD wei and ${before?.get(noAsset(id))} NO wei`);

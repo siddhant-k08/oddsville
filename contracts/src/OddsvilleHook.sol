@@ -25,15 +25,20 @@ contract OddsvilleHook is IHooks {
     error NotPoolManager();
     error NotTown();
     error MarketClosed(PoolId poolId);
+    /// @notice An agent the market is about may not trade it (the town's Insider Gate).
+    error InsiderBlocked(PoolId poolId, address trader);
     error HookNotImplemented();
 
     /// @param hederaRef The consensus timestamp of the HCS message that closed the market in the town.
     event MarketShut(PoolId indexed poolId, string hederaRef);
+    event InsidersSet(PoolId indexed poolId, address[] insiders);
 
     IPoolManager public immutable poolManager;
     address public immutable town;
     IMarketBook public immutable book;
     mapping(PoolId => bool) public closed;
+    /// @notice The wallets of the agents each market is about, as their ENS names give them.
+    mapping(PoolId => mapping(address => bool)) public insider;
 
     constructor(IPoolManager _poolManager, address _town, IMarketBook _book) {
         poolManager = _poolManager;
@@ -74,6 +79,16 @@ contract OddsvilleHook is IHooks {
         emit MarketShut(id, hederaRef);
     }
 
+    /// @notice Names the wallets that may not trade a market because the market is about them.
+    function setInsiders(PoolKey calldata key, address[] calldata insiders) external {
+        if (msg.sender != town) revert NotTown();
+        PoolId id = key.toId();
+        for (uint256 i; i < insiders.length; i++) {
+            insider[id][insiders[i]] = true;
+        }
+        emit InsidersSet(id, insiders);
+    }
+
     function beforeInitialize(address sender, PoolKey calldata, uint160) external view onlyPoolManager returns (bytes4) {
         if (sender != town) revert NotTown();
         return IHooks.beforeInitialize.selector;
@@ -89,6 +104,10 @@ contract OddsvilleHook is IHooks {
         if (closed[id] || !book.tradable(Currency.unwrap(key.currency0)) || !book.tradable(Currency.unwrap(key.currency1))) {
             revert MarketClosed(id);
         }
+        // Routers hide who is trading, so the gate binds the account that signed the transaction. An insider could
+        // trade from a wallet the town does not know; the gate binds the identity published on their ENS name.
+        // solhint-disable-next-line avoid-tx-origin
+        if (insider[id][tx.origin]) revert InsiderBlocked(id, tx.origin);
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
     }
 

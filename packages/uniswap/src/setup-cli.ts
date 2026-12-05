@@ -50,6 +50,7 @@ if (!deployment.hook) {
   if (!(await client.getCode({ address }))) throw new Error("no code at the hook address");
   deployment.hook = address;
   deployment.salt = salt;
+  deployment.insiderGate = true;
   saveDeployment(deployment);
 }
 
